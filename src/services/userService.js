@@ -1,0 +1,48 @@
+import apiClient, { isMockEnabled, mockDelay } from './apiClient';
+
+export const userService = {
+  updateProfile: async (userId, data) => {
+    if (isMockEnabled()) {
+      await mockDelay(700);
+      const users = JSON.parse(localStorage.getItem('mock_users') || '[]');
+      const userIndex = users.findIndex((u) => u.id === userId);
+
+      if (userIndex === -1) {
+        throw { message: 'User not found', status: 404 };
+      }
+
+      // Check if updating email to another user's email
+      if (data.email) {
+        const emailExists = users.some(
+          (u) => u.email.toLowerCase() === data.email.toLowerCase() && u.id !== userId
+        );
+        if (emailExists) {
+          throw { message: 'Email is already taken', status: 400 };
+        }
+      }
+
+      const updatedUser = {
+        ...users[userIndex],
+        name: data.name ?? users[userIndex].name,
+        email: data.email ?? users[userIndex].email,
+        department: data.department ?? users[userIndex].department,
+      };
+
+      if (data.newPassword) {
+        // Validate current password before setting new one in a real app,
+        // here we can just update it
+        updatedUser.password = data.newPassword;
+      }
+
+      users[userIndex] = updatedUser;
+      localStorage.setItem('mock_users', JSON.stringify(users));
+
+      // Remove password for state
+      const { password: _, ...userWithoutPassword } = updatedUser;
+      return userWithoutPassword;
+    } else {
+      const response = await apiClient.put(`/api/users/${userId}`, data);
+      return response.data;
+    }
+  },
+};
