@@ -11,13 +11,25 @@ import {
   Tooltip,
   Divider,
   Chip,
+  Badge,
+  Popover,
+  List,
+  ListItem,
+  ListItemText,
+  ListItemAvatar,
+  Paper,
 } from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import LogoutIcon from '@mui/icons-material/Logout';
 import PersonIcon from '@mui/icons-material/Person';
-import ScienceIcon from '@mui/icons-material/Science'; // Mock API icon
+import ScienceIcon from '@mui/icons-material/Science';
+import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
+import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
+import TaskAltIcon from '@mui/icons-material/TaskAlt';
+import WarningAmberIcon from '@mui/icons-material/WarningAmber';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { useAuth } from '../../context/AuthContext';
 import { useThemeMode } from '../../context/ThemeModeContext';
 import { useNavigate } from 'react-router-dom';
@@ -29,6 +41,15 @@ const Navbar = ({ onMenuToggle }) => {
   const navigate = useNavigate();
   
   const [anchorEl, setAnchorEl] = useState(null);
+  const [notifAnchor, setNotifAnchor] = useState(null);
+
+  // Simulated in-app notifications derived from ticket activity
+  const [notifications, setNotifications] = useState([
+    { id: 1, type: 'success', message: 'TKT-1003 has been resolved by Jane Smith.', time: '2 min ago', read: false },
+    { id: 2, type: 'info', message: 'TKT-1004 was assigned to Jane Smith.', time: '1 hour ago', read: false },
+    { id: 3, type: 'warning', message: 'TKT-1001 is marked High priority — review needed.', time: '2 hours ago', read: true },
+  ]);
+  const unreadCount = notifications.filter((n) => !n.read).length;
 
   const handleMenuOpen = (event) => {
     setAnchorEl(event.currentTarget);
@@ -46,6 +67,22 @@ const Navbar = ({ onMenuToggle }) => {
   const handleLogoutClick = () => {
     handleMenuClose();
     logout();
+  };
+
+  const handleNotifOpen = (event) => {
+    setNotifAnchor(event.currentTarget);
+    // Mark all as read when opened
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  };
+
+  const handleNotifClose = () => {
+    setNotifAnchor(null);
+  };
+
+  const notifIcon = (type) => {
+    if (type === 'success') return <TaskAltIcon sx={{ color: '#10b981', fontSize: 20 }} />;
+    if (type === 'warning') return <WarningAmberIcon sx={{ color: '#f59e0b', fontSize: 20 }} />;
+    return <InfoOutlinedIcon sx={{ color: '#38bdf8', fontSize: 20 }} />;
   };
 
   return (
@@ -115,6 +152,74 @@ const Navbar = ({ onMenuToggle }) => {
         </Box>
 
         <Box display="flex" alignItems="center" gap={1.5}>
+          {/* Notification Bell */}
+          {user && (
+            <>
+              <Tooltip title="Notifications">
+                <IconButton onClick={handleNotifOpen} color="inherit" size="medium">
+                  <Badge badgeContent={unreadCount} color="error" max={9}
+                    sx={{ '& .MuiBadge-badge': { fontSize: '10px', fontWeight: 700, minWidth: 18, height: 18 } }}
+                  >
+                    {unreadCount > 0
+                      ? <NotificationsActiveIcon sx={{ color: '#f59e0b' }} />
+                      : <NotificationsNoneIcon />}
+                  </Badge>
+                </IconButton>
+              </Tooltip>
+              <Popover
+                open={Boolean(notifAnchor)}
+                anchorEl={notifAnchor}
+                onClose={handleNotifClose}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+                PaperProps={{
+                  sx: {
+                    mt: 1.5,
+                    width: 340,
+                    border: '1px solid rgba(255,255,255,0.08)',
+                    borderRadius: 3,
+                    overflow: 'hidden',
+                  },
+                }}
+              >
+                <Box sx={{ px: 2.5, py: 2, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                  <Typography variant="subtitle1" fontWeight={700}>Notifications</Typography>
+                  <Typography variant="caption" color="text.secondary">{notifications.length} recent updates</Typography>
+                </Box>
+                <List disablePadding>
+                  {notifications.map((n, i) => (
+                    <ListItem
+                      key={n.id}
+                      divider={i < notifications.length - 1}
+                      sx={{
+                        px: 2.5,
+                        py: 1.5,
+                        gap: 1.5,
+                        alignItems: 'flex-start',
+                        backgroundColor: n.read ? 'transparent' : 'rgba(167,139,250,0.04)',
+                      }}
+                    >
+                      <ListItemAvatar sx={{ minWidth: 36, mt: 0.25 }}>
+                        {notifIcon(n.type)}
+                      </ListItemAvatar>
+                      <ListItemText
+                        primary={n.message}
+                        secondary={n.time}
+                        primaryTypographyProps={{ fontSize: '13px', lineHeight: 1.5 }}
+                        secondaryTypographyProps={{ fontSize: '11px', color: 'text.disabled', mt: 0.25 }}
+                      />
+                    </ListItem>
+                  ))}
+                </List>
+                <Box sx={{ px: 2.5, py: 1.5, borderTop: '1px solid rgba(255,255,255,0.06)', textAlign: 'center' }}>
+                  <Typography variant="caption" color="primary.main" fontWeight={700} sx={{ cursor: 'pointer' }}>
+                    View all notifications
+                  </Typography>
+                </Box>
+              </Popover>
+            </>
+          )}
+
           {/* Theme Toggle */}
           <Tooltip title={`Switch to ${mode === 'dark' ? 'light' : 'dark'} mode`}>
             <IconButton onClick={toggleTheme} color="inherit" size="medium">

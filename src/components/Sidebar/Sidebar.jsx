@@ -9,11 +9,13 @@ import {
   ListItemText,
   Toolbar,
   Divider,
+  Typography,
 } from '@mui/material';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import ConfirmationNumberIcon from '@mui/icons-material/ConfirmationNumber';
 import AddCircleIcon from '@mui/icons-material/AddCircle';
 import PersonIcon from '@mui/icons-material/Person';
+import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 
@@ -35,7 +37,8 @@ const Sidebar = ({ mobileOpen, onMobileClose }) => {
 
   const supportMenu = [
     { text: 'Dashboard', icon: <DashboardIcon />, path: '/dashboard' },
-    { text: 'Assigned Tickets', icon: <ConfirmationNumberIcon />, path: '/tickets/my' }, // We reuse MyTickets page or custom filters
+    { text: 'Ticket Queue', icon: <ConfirmationNumberIcon />, path: '/tickets/my' },
+    { text: 'Analytics', icon: <TrendingUpIcon />, path: '/analytics' },
     { text: 'Profile', icon: <PersonIcon />, path: '/profile' },
   ];
 

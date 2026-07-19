@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Box, Typography, Paper, Tab, Tabs } from '@mui/material';
+import { Box, Typography, Paper, Tab, Tabs, Button, Tooltip } from '@mui/material';
+import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { ticketService } from '../../services/ticketService';
@@ -56,6 +57,28 @@ const MyTickets = () => {
       ? tickets.filter((t) => t.assignedTo?.id === user.id)
       : tickets;
 
+  const handleExportCSV = () => {
+    const headers = ['ID', 'Title', 'Category', 'Priority', 'Status', 'Created Date', 'Assigned To'];
+    const rows = displayedTickets.map((t) => [
+      t.id,
+      `"${(t.title || '').replace(/"/g, '""')}"`,
+      t.category,
+      t.priority,
+      t.status,
+      t.createdDate ? new Date(t.createdDate).toLocaleDateString() : '',
+      t.assignedTo?.name || 'Unassigned',
+    ]);
+    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `tickets_${new Date().toISOString().split('T')[0]}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    showNotification(`Exported ${displayedTickets.length} tickets to CSV`, 'success');
+  };
+
   if (loading) {
     return <LoadingSpinner message="Retrieving support tickets..." />;
   }
@@ -67,13 +90,34 @@ const MyTickets = () => {
 
   return (
     <Box>
-      <Box mb={4}>
-        <Typography variant="h4" fontWeight={800} gutterBottom>
-          {pageTitle}
-        </Typography>
-        <Typography variant="body1" color="text.secondary">
-          {pageSub}
-        </Typography>
+      <Box mb={4} display="flex" justifyContent="space-between" alignItems="flex-start" flexWrap="wrap" gap={2}>
+        <Box>
+          <Typography variant="h4" fontWeight={800} gutterBottom>
+            {pageTitle}
+          </Typography>
+          <Typography variant="body1" color="text.secondary">
+            {pageSub}
+          </Typography>
+        </Box>
+        <Tooltip title={`Export ${displayedTickets.length} ticket(s) to CSV`}>
+          <Button
+            id="export-csv-btn"
+            variant="outlined"
+            startIcon={<FileDownloadIcon />}
+            onClick={handleExportCSV}
+            disabled={displayedTickets.length === 0}
+            size="small"
+            sx={{
+              borderColor: 'rgba(167,139,250,0.3)',
+              color: 'primary.main',
+              '&:hover': { borderColor: 'primary.main', backgroundColor: 'rgba(167,139,250,0.08)' },
+              alignSelf: 'flex-start',
+              mt: { xs: 0, sm: 0.5 },
+            }}
+          >
+            Export CSV
+          </Button>
+        </Tooltip>
       </Box>
 
       {/* Tabs for Support Engineers */}

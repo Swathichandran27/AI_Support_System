@@ -15,6 +15,7 @@ import CreateTicket from './pages/CreateTicket/CreateTicket';
 import MyTickets from './pages/MyTickets/MyTickets';
 import TicketDetails from './pages/TicketDetails/TicketDetails';
 import Profile from './pages/Profile/Profile';
+import Analytics from './pages/Analytics/Analytics';
 import NotFound from './pages/NotFound/NotFound';
 
 // Redirect controller that switches between Employee and Support dashboards
@@ -92,6 +93,15 @@ const App = () => {
                 element={
                   <PageWithLayout allowedRoles={['Employee', 'Support Engineer']}>
                     <Profile />
+                  </PageWithLayout>
+                }
+              />
+
+              <Route
+                path="/analytics"
+                element={
+                  <PageWithLayout allowedRoles={['Support Engineer']}>
+                    <Analytics />
                   </PageWithLayout>
                 }
               />

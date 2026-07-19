@@ -10,13 +10,14 @@ import {
   Button,
   TextField,
   MenuItem,
-  Card,
-  CardContent,
   Alert,
   List,
   ListItem,
   ListItemText,
   ListItemIcon,
+  Avatar,
+  IconButton,
+  Tooltip,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import PersonIcon from '@mui/icons-material/Person';
@@ -27,9 +28,12 @@ import AssignmentIndIcon from '@mui/icons-material/AssignmentInd';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import SaveIcon from '@mui/icons-material/Save';
 import TimelineIcon from '@mui/icons-material/Timeline';
+import SendIcon from '@mui/icons-material/Send';
+import ChatBubbleOutlineRounded from '@mui/icons-material/ChatBubbleOutlineRounded';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { ticketService } from '../../services/ticketService';
+import { commentService } from '../../services/commentService';
 import LoadingSpinner from '../../components/LoadingSpinner/LoadingSpinner';
 import StatusBadge from '../../components/StatusBadge/StatusBadge';
 import PriorityBadge from '../../components/PriorityBadge/PriorityBadge';
@@ -55,6 +59,11 @@ const TicketDetails = () => {
   const [aiSolutions, setAiSolutions] = useState([]);
   const [aiSimilarTickets, setAiSimilarTickets] = useState([]);
 
+  // Comments / chat state
+  const [comments, setComments] = useState([]);
+  const [commentText, setCommentText] = useState('');
+  const [commentLoading, setCommentLoading] = useState(false);
+
   const fetchTicketDetails = async () => {
     try {
       setLoading(true);
@@ -62,9 +71,11 @@ const TicketDetails = () => {
       setTicket(data);
       setStatusVal(data.status);
       setResolutionNotes(data.resolutionNotes || '');
-      
-      // Seed simulated AI suggestions based on category
       generateAiSuggestions(data.category);
+
+      // Load comments
+      const ticketComments = await commentService.getComments(id);
+      setComments(ticketComments);
     } catch (err) {
       showNotification(err.message || 'Failed to load ticket details', 'error');
       navigate('/tickets/my');
@@ -115,6 +126,21 @@ const TicketDetails = () => {
   useEffect(() => {
     fetchTicketDetails();
   }, [id]);
+
+  const handlePostComment = async () => {
+    const trimmed = commentText.trim();
+    if (!trimmed) return;
+    setCommentLoading(true);
+    try {
+      const newComment = await commentService.addComment(ticket.id, trimmed, user);
+      setComments((prev) => [...prev, newComment]);
+      setCommentText('');
+    } catch (err) {
+      showNotification('Failed to post comment', 'error');
+    } finally {
+      setCommentLoading(false);
+    }
+  };
 
   const handleSelfAssign = async () => {
     setActionLoading(true);
@@ -295,6 +321,143 @@ const TicketDetails = () => {
                   </Box>
                 ))}
               </Stack>
+            </Paper>
+
+            {/* Comments / Thread */}
+            <Paper sx={{ p: 3 }}>
+              <Box display="flex" alignItems="center" gap={1.5} mb={2}>
+                <ChatBubbleOutlineRounded color="action" />
+                <Typography variant="h6" fontWeight={700}>
+                  Comments & Communication
+                </Typography>
+                {comments.length > 0 && (
+                  <Box
+                    sx={{
+                      ml: 'auto',
+                      px: 1,
+                      py: 0.25,
+                      borderRadius: 99,
+                      backgroundColor: 'primary.main',
+                      color: 'white',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                    }}
+                  >
+                    {comments.length}
+                  </Box>
+                )}
+              </Box>
+              <Divider sx={{ mb: 3 }} />
+
+              {/* Comment list */}
+              <Stack spacing={2.5} mb={3}>
+                {comments.length === 0 ? (
+                  <Box textAlign="center" py={4}>
+                    <ChatBubbleOutlineRounded sx={{ fontSize: 40, color: 'text.disabled', mb: 1 }} />
+                    <Typography variant="body2" color="text.disabled">
+                      No comments yet. Start the conversation.
+                    </Typography>
+                  </Box>
+                ) : (
+                  comments.map((c) => {
+                    const isMe = c.author?.id === user.id;
+                    return (
+                      <Box
+                        key={c.id}
+                        display="flex"
+                        gap={1.5}
+                        flexDirection={isMe ? 'row-reverse' : 'row'}
+                      >
+                        <Avatar
+                          sx={{
+                            width: 32,
+                            height: 32,
+                            flexShrink: 0,
+                            fontSize: '13px',
+                            fontWeight: 700,
+                            backgroundColor: isMe ? 'primary.dark' : 'rgba(255,255,255,0.1)',
+                          }}
+                        >
+                          {c.author?.name?.charAt(0)?.toUpperCase()}
+                        </Avatar>
+                        <Box sx={{ maxWidth: '75%' }}>
+                          <Box
+                            display="flex"
+                            gap={1}
+                            alignItems="center"
+                            mb={0.5}
+                            flexDirection={isMe ? 'row-reverse' : 'row'}
+                          >
+                            <Typography variant="caption" fontWeight={700}>
+                              {isMe ? 'You' : c.author?.name}
+                            </Typography>
+                            <Typography variant="caption" color="text.disabled">
+                              {c.author?.role === 'Support Engineer' ? '🔧' : '👤'}
+                              {' '}{new Date(c.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                            </Typography>
+                          </Box>
+                          <Box
+                            sx={{
+                              p: 1.5,
+                              borderRadius: isMe ? '12px 4px 12px 12px' : '4px 12px 12px 12px',
+                              backgroundColor: isMe
+                                ? 'rgba(167, 139, 250, 0.12)'
+                                : 'rgba(255,255,255,0.04)',
+                              border: isMe
+                                ? '1px solid rgba(167, 139, 250, 0.2)'
+                                : '1px solid rgba(255,255,255,0.06)',
+                            }}
+                          >
+                            <Typography variant="body2" sx={{ whiteSpace: 'pre-line', lineHeight: 1.6 }}>
+                              {c.text}
+                            </Typography>
+                          </Box>
+                        </Box>
+                      </Box>
+                    );
+                  })
+                )}
+              </Stack>
+
+              {/* Comment input */}
+              <Box display="flex" gap={1.5} alignItems="flex-end">
+                <TextField
+                  fullWidth
+                  multiline
+                  maxRows={4}
+                  size="small"
+                  placeholder="Write a comment or update..."
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      handlePostComment();
+                    }
+                  }}
+                  disabled={commentLoading}
+                  sx={{ '& .MuiOutlinedInput-root': { borderRadius: 3 } }}
+                />
+                <Tooltip title="Send (Enter)">
+                  <span>
+                    <IconButton
+                      onClick={handlePostComment}
+                      disabled={!commentText.trim() || commentLoading}
+                      sx={{
+                        backgroundColor: 'primary.main',
+                        color: 'white',
+                        '&:hover': { backgroundColor: 'primary.dark' },
+                        '&:disabled': { backgroundColor: 'rgba(255,255,255,0.05)', color: 'text.disabled' },
+                        width: 44,
+                        height: 44,
+                        borderRadius: 2,
+                      }}
+                    >
+                      <SendIcon sx={{ fontSize: 18 }} />
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              </Box>
             </Paper>
           </Stack>
         </Grid>
