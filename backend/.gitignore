@@ -1,0 +1,23 @@
+# Maven / Gradle build output
+/target/
+/build/
+
+# IDE files
+.idea/
+.vscode/
+*.iml
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Environment/config files
+.env
+.env.*
+application-local.properties
+
+# Dependency directories
+/.mvn/wrapper/maven-wrapper.jar
