@@ -21,8 +21,8 @@ public class DashboardController {
     private final DashboardService dashboardService;
 
     @GetMapping("/summary")
-    @Operation(summary = "Get ticket summary statistics (Support role only)")
-    @PreAuthorize("hasRole('SUPPORT')")
+    @Operation(summary = "Get ticket summary statistics")
+    @PreAuthorize("hasAnyRole('SUPPORT','EMPLOYEE')")
     public ResponseEntity<Map<String, Object>> getSummary() {
         return ResponseEntity.ok(dashboardService.getSummary());
     }

@@ -208,8 +208,13 @@ export const ticketService = {
       localStorage.setItem('mock_tickets', JSON.stringify(tickets));
       return newTicket;
     } else {
-      // In a real API we might upload a file using FormData
-      const response = await apiClient.post('/api/tickets', ticketData);
+      const response = await apiClient.post('/api/tickets', {
+        title: ticketData.title,
+        description: ticketData.description,
+        category: ticketData.category.toUpperCase(), // Ensure enum casing
+        priority: ticketData.priority.toUpperCase(), // Ensure enum casing
+        attachmentUrl: ticketData.attachmentName || null
+      });
       return response.data;
     }
   },
@@ -266,7 +271,7 @@ export const ticketService = {
       return tickets;
     } else {
       const response = await apiClient.get('/api/tickets', { params: filters });
-      return response.data;
+      return response.data.content || response.data; // Handle Spring Page<T>
     }
   },
 
@@ -329,7 +334,7 @@ export const ticketService = {
       return tickets;
     } else {
       const response = await apiClient.get('/api/tickets/my', { params: filters });
-      return response.data;
+      return response.data.content || response.data; // Handle Spring Page<T>
     }
   },
 
@@ -380,7 +385,7 @@ export const ticketService = {
       localStorage.setItem('mock_tickets', JSON.stringify(tickets));
       return updatedTicket;
     } else {
-      const response = await apiClient.put(`/api/tickets/${id}/assign`, { engineerId });
+      const response = await apiClient.put(`/api/tickets/${id}/assign?assignedToId=${engineerId}`);
       return response.data;
     }
   },
@@ -415,7 +420,7 @@ export const ticketService = {
       localStorage.setItem('mock_tickets', JSON.stringify(tickets));
       return updatedTicket;
     } else {
-      const response = await apiClient.put(`/api/tickets/${id}/status`, { status });
+      const response = await apiClient.put(`/api/tickets/${id}/status?status=${status.toUpperCase().replace(' ', '_')}`);
       return response.data;
     }
   },
@@ -451,7 +456,9 @@ export const ticketService = {
       localStorage.setItem('mock_tickets', JSON.stringify(tickets));
       return updatedTicket;
     } else {
-      const response = await apiClient.put(`/api/tickets/${id}/resolution`, { resolutionNotes });
+      const response = await apiClient.put(`/api/tickets/${id}/resolution`, resolutionNotes, {
+        headers: { 'Content-Type': 'text/plain' }
+      });
       return response.data;
     }
   },

@@ -34,6 +34,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { ticketService } from '../../services/ticketService';
 import { commentService } from '../../services/commentService';
+import { isMockEnabled } from '../../services/apiClient';
 import LoadingSpinner from '../../components/LoadingSpinner/LoadingSpinner';
 import StatusBadge from '../../components/StatusBadge/StatusBadge';
 import PriorityBadge from '../../components/PriorityBadge/PriorityBadge';
@@ -63,6 +64,7 @@ const TicketDetails = () => {
   const [comments, setComments] = useState([]);
   const [commentText, setCommentText] = useState('');
   const [commentLoading, setCommentLoading] = useState(false);
+  const commentsEnabled = isMockEnabled();
 
   const fetchTicketDetails = async () => {
     try {
@@ -73,9 +75,10 @@ const TicketDetails = () => {
       setResolutionNotes(data.resolutionNotes || '');
       generateAiSuggestions(data.category);
 
-      // Load comments
-      const ticketComments = await commentService.getComments(id);
-      setComments(ticketComments);
+      if (commentsEnabled) {
+        const ticketComments = await commentService.getComments(id);
+        setComments(ticketComments);
+      }
     } catch (err) {
       showNotification(err.message || 'Failed to load ticket details', 'error');
       navigate('/tickets/my');
@@ -128,6 +131,11 @@ const TicketDetails = () => {
   }, [id]);
 
   const handlePostComment = async () => {
+    if (!commentsEnabled) {
+      showNotification('Comments are only available in sandbox mode.', 'info');
+      return;
+    }
+
     const trimmed = commentText.trim();
     if (!trimmed) return;
     setCommentLoading(true);
@@ -350,16 +358,17 @@ const TicketDetails = () => {
               <Divider sx={{ mb: 3 }} />
 
               {/* Comment list */}
-              <Stack spacing={2.5} mb={3}>
-                {comments.length === 0 ? (
-                  <Box textAlign="center" py={4}>
-                    <ChatBubbleOutlineRounded sx={{ fontSize: 40, color: 'text.disabled', mb: 1 }} />
-                    <Typography variant="body2" color="text.disabled">
-                      No comments yet. Start the conversation.
-                    </Typography>
-                  </Box>
-                ) : (
-                  comments.map((c) => {
+              {commentsEnabled ? (
+                <Stack spacing={2.5} mb={3}>
+                  {comments.length === 0 ? (
+                    <Box textAlign="center" py={4}>
+                      <ChatBubbleOutlineRounded sx={{ fontSize: 40, color: 'text.disabled', mb: 1 }} />
+                      <Typography variant="body2" color="text.disabled">
+                        No comments yet. Start the conversation.
+                      </Typography>
+                    </Box>
+                  ) : (
+                    comments.map((c) => {
                     const isMe = c.author?.id === user.id;
                     return (
                       <Box
@@ -418,6 +427,11 @@ const TicketDetails = () => {
                   })
                 )}
               </Stack>
+              ) : (
+                <Alert severity="info" sx={{ mb: 3, borderRadius: 3 }}>
+                  Ticket comments are available in sandbox/mock mode only.
+                </Alert>
+              )}
 
               {/* Comment input */}
               <Box display="flex" gap={1.5} alignItems="flex-end">
@@ -426,7 +440,7 @@ const TicketDetails = () => {
                   multiline
                   maxRows={4}
                   size="small"
-                  placeholder="Write a comment or update..."
+                  placeholder={commentsEnabled ? 'Write a comment or update...' : 'Comments are disabled for backend mode'}
                   value={commentText}
                   onChange={(e) => setCommentText(e.target.value)}
                   onKeyDown={(e) => {
@@ -435,19 +449,18 @@ const TicketDetails = () => {
                       handlePostComment();
                     }
                   }}
-                  disabled={commentLoading}
+                  disabled={!commentsEnabled || commentLoading}
                   sx={{ '& .MuiOutlinedInput-root': { borderRadius: 3 } }}
                 />
-                <Tooltip title="Send (Enter)">
+                <Tooltip title={commentsEnabled ? 'Send (Enter)' : 'Comments disabled'}>
                   <span>
                     <IconButton
                       onClick={handlePostComment}
-                      disabled={!commentText.trim() || commentLoading}
+                      disabled={!commentsEnabled || !commentText.trim() || commentLoading}
                       sx={{
-                        backgroundColor: 'primary.main',
-                        color: 'white',
-                        '&:hover': { backgroundColor: 'primary.dark' },
-                        '&:disabled': { backgroundColor: 'rgba(255,255,255,0.05)', color: 'text.disabled' },
+                        backgroundColor: commentsEnabled ? 'primary.main' : 'rgba(255,255,255,0.08)',
+                        color: commentsEnabled ? 'white' : 'text.disabled',
+                        '&:hover': { backgroundColor: commentsEnabled ? 'primary.dark' : 'rgba(255,255,255,0.08)' },
                         width: 44,
                         height: 44,
                         borderRadius: 2,

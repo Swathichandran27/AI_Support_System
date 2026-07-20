@@ -209,7 +209,7 @@ const CreateTicket = () => {
                         fullWidth
                         label="Category"
                         variant="outlined"
-                        value={watch('category')}
+                        defaultValue=""
                         {...register('category', { required: 'Category is required' })}
                         error={Boolean(errors.category)}
                         helperText={errors.category?.message}
@@ -228,7 +228,7 @@ const CreateTicket = () => {
                         fullWidth
                         label="Priority"
                         variant="outlined"
-                        value={watch('priority')}
+                        defaultValue=""
                         {...register('priority', { required: 'Priority is required' })}
                         error={Boolean(errors.priority)}
                         helperText={errors.priority?.message}

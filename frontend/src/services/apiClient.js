@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000',
+  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080',
   headers: {
     'Content-Type': 'application/json',
   },
@@ -51,5 +51,5 @@ apiClient.interceptors.response.use(
 );
 
 export default apiClient;
-export const isMockEnabled = () => import.meta.env.VITE_USE_MOCK_API === 'true';
+export const isMockEnabled = () => import.meta.env.VITE_USE_MOCK_API === 'true'; // Set this to 'true' in .env if you want to use mock mode again
 export const mockDelay = (ms = 800) => new Promise((resolve) => setTimeout(resolve, ms));

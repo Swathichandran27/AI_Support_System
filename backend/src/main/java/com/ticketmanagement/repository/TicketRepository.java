@@ -13,10 +13,18 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface TicketRepository extends JpaRepository<Ticket, Long> {
     Page<Ticket> findByCreatedBy(User createdBy, Pageable pageable);
+
     Page<Ticket> findByAssignedTo(User assignedTo, Pageable pageable);
-    
+
+    java.util.List<Ticket> findAllByCreatedBy(User createdBy);
+
+    java.util.List<Ticket> findAllByAssignedTo(User assignedTo);
+
     long countByStatus(Status status);
+
     long countByCategory(Category category);
+
     long countByPriority(Priority priority);
+
     long countByAssignedTo(User assignedTo);
 }

@@ -1,5 +1,18 @@
 import apiClient, { isMockEnabled, mockDelay } from './apiClient';
 
+const normalizeRole = (role) => {
+  if (!role) return role;
+  const upper = typeof role === 'string' ? role.toUpperCase() : role.name?.toUpperCase?.();
+  if (upper === 'SUPPORT' || upper === 'SUPPORT_ENGINEER') return 'Support Engineer';
+  if (upper === 'EMPLOYEE') return 'Employee';
+  return role;
+};
+
+const normalizeUser = (user) => ({
+  ...user,
+  role: normalizeRole(user.role),
+});
+
 // Helper to generate a dummy JWT token
 const generateMockJWT = (payload) => {
   const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
@@ -53,10 +66,10 @@ export const authService = {
       // Do not return password
       const { password: _, ...userWithoutPassword } = user;
       const token = generateMockJWT(userWithoutPassword);
-      return { user: userWithoutPassword, token };
+      return { user: normalizeUser(userWithoutPassword), token };
     } else {
       const response = await apiClient.post('/api/auth/login', { email, password });
-      return response.data;
+      return { ...response.data, user: normalizeUser(response.data.user) };
     }
   },
 
@@ -84,16 +97,16 @@ export const authService = {
 
       const { password: _, ...userWithoutPassword } = newUser;
       const token = generateMockJWT(userWithoutPassword);
-      return { user: userWithoutPassword, token };
+      return { user: normalizeUser(userWithoutPassword), token };
     } else {
       const response = await apiClient.post('/api/auth/register', {
         name,
         email,
         password,
-        role,
-        department,
+        role: role === 'Support Engineer' ? 'SUPPORT' : 'EMPLOYEE',
+        departmentId: null, // Department mapping logic can be added later
       });
-      return response.data;
+      return { ...response.data, user: normalizeUser(response.data.user) };
     }
   },
 
@@ -105,7 +118,7 @@ export const authService = {
       return JSON.parse(savedUser);
     } else {
       const response = await apiClient.get('/api/users/me');
-      return response.data;
+      return normalizeUser(response.data);
     }
   },
 };

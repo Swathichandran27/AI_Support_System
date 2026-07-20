@@ -1,5 +1,18 @@
 import apiClient, { isMockEnabled, mockDelay } from './apiClient';
 
+const normalizeRole = (role) => {
+  if (!role) return role;
+  const upper = typeof role === 'string' ? role.toUpperCase() : role.name?.toUpperCase?.();
+  if (upper === 'SUPPORT' || upper === 'SUPPORT_ENGINEER') return 'Support Engineer';
+  if (upper === 'EMPLOYEE') return 'Employee';
+  return role;
+};
+
+const normalizeUser = (user) => ({
+  ...user,
+  role: normalizeRole(user.role),
+});
+
 export const userService = {
   updateProfile: async (userId, data) => {
     if (isMockEnabled()) {
@@ -39,10 +52,13 @@ export const userService = {
 
       // Remove password for state
       const { password: _, ...userWithoutPassword } = updatedUser;
-      return userWithoutPassword;
+      return normalizeUser(userWithoutPassword);
     } else {
-      const response = await apiClient.put(`/api/users/${userId}`, data);
-      return response.data;
+      const response = await apiClient.put(`/api/users/${userId}`, {
+        ...data,
+        departmentName: data.department,
+      });
+      return normalizeUser(response.data);
     }
   },
 };

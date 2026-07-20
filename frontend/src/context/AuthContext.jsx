@@ -1,10 +1,18 @@
-import React, { createContext, useState, useEffect, useContext } from 'react';
+import { createContext, useState, useEffect, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 const AuthContext = createContext(null);
 
 // Default list of departments
 export const DEPARTMENTS = ['IT', 'HR', 'Finance', 'Engineering', 'Sales', 'Operations'];
+
+const normalizeRole = (role) => {
+  if (!role) return role;
+  const upper = typeof role === 'string' ? role.toUpperCase() : role.name?.toUpperCase?.();
+  if (upper === 'SUPPORT' || upper === 'SUPPORT_ENGINEER') return 'Support Engineer';
+  if (upper === 'EMPLOYEE') return 'Employee';
+  return role;
+};
 
 // Simple JWT decoder helper (since we might use mock JWTs or real JWTs)
 const decodeToken = (token) => {
@@ -43,7 +51,8 @@ export const AuthProvider = ({ children }) => {
             // Expired!
             handleLogout();
           } else {
-            setUser(JSON.parse(savedUser));
+            const saved = JSON.parse(savedUser);
+            setUser({ ...saved, role: normalizeRole(saved.role) });
           }
         } catch (e) {
           handleLogout();
@@ -78,9 +87,10 @@ export const AuthProvider = ({ children }) => {
   }, [user]);
 
   const handleLogin = (userData, token) => {
+    const normalizedUser = { ...userData, role: normalizeRole(userData.role) };
     localStorage.setItem('token', token);
-    localStorage.setItem('user', JSON.stringify(userData));
-    setUser(userData);
+    localStorage.setItem('user', JSON.stringify(normalizedUser));
+    setUser(normalizedUser);
   };
 
   const handleLogout = () => {
@@ -91,8 +101,9 @@ export const AuthProvider = ({ children }) => {
   };
 
   const handleProfileUpdate = (updatedUser) => {
-    localStorage.setItem('user', JSON.stringify(updatedUser));
-    setUser(updatedUser);
+    const normalizedUser = { ...updatedUser, role: normalizeRole(updatedUser.role) };
+    localStorage.setItem('user', JSON.stringify(normalizedUser));
+    setUser(normalizedUser);
   };
 
   return (
