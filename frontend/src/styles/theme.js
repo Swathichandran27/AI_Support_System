@@ -148,14 +148,14 @@ const getDesignTokens = (mode) => ({
     MuiCard: {
       styleOverrides: {
         root: {
-          borderRadius: 12,
+          borderRadius: 18,
           backgroundImage: 'none',
           boxShadow: mode === 'dark'
-            ? '0 4px 20px 0 rgba(0, 0, 0, 0.4)'
-            : '0 4px 20px 0 rgba(0, 0, 0, 0.05)',
+            ? '0 10px 28px 0 rgba(0, 0, 0, 0.38)'
+            : '0 10px 28px 0 rgba(15, 23, 42, 0.08)',
           border: mode === 'dark'
-            ? '1px solid rgba(255, 255, 255, 0.06)'
-            : '1px solid rgba(0, 0, 0, 0.06)',
+            ? '1px solid rgba(255, 255, 255, 0.07)'
+            : '1px solid rgba(15, 23, 42, 0.07)',
         },
       },
     },
@@ -163,6 +163,10 @@ const getDesignTokens = (mode) => ({
       styleOverrides: {
         root: {
           backgroundImage: 'none',
+          borderRadius: 18,
+          boxShadow: mode === 'dark'
+            ? '0 10px 30px 0 rgba(0, 0, 0, 0.3)'
+            : '0 10px 30px 0 rgba(15, 23, 42, 0.06)',
         },
       },
     },

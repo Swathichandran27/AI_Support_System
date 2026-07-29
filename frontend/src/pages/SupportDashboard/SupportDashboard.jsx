@@ -1,20 +1,150 @@
 import React, { useEffect, useState } from 'react';
-import { Grid, Typography, Button, Box, Paper, Divider, Stack, Tooltip } from '@mui/material';
-import AssignmentIndIcon from '@mui/icons-material/AssignmentInd';
-import RadioButtonCheckedIcon from '@mui/icons-material/RadioButtonChecked';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import ArchiveIcon from '@mui/icons-material/Archive';
-import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
-import SearchIcon from '@mui/icons-material/Search';
-import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'; // AI icon
 import { useNavigate } from 'react-router-dom';
+import {
+  WrenchScrewdriverIcon,
+  QueueListIcon,
+  CheckCircleIcon,
+  XCircleIcon,
+  ClockIcon,
+  UserIcon,
+  ChartBarIcon,
+  ArrowPathIcon,
+  PlusCircleIcon,
+  ExclamationTriangleIcon,
+  DocumentTextIcon,
+  ChatBubbleLeftRightIcon,
+  UserGroupIcon,
+  MagnifyingGlassIcon,
+  FunnelIcon,
+  ChevronDownIcon,
+} from '@heroicons/react/24/outline';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { ticketService } from '../../services/ticketService';
-import DashboardCard from '../../components/DashboardCard/DashboardCard';
-import LoadingSpinner from '../../components/LoadingSpinner/LoadingSpinner';
-import StatusBadge from '../../components/StatusBadge/StatusBadge';
-import PriorityBadge from '../../components/PriorityBadge/PriorityBadge';
+
+// Status Badge Component
+const StatusBadge = ({ status }) => {
+  const statusConfig = {
+    Open: { color: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20', label: 'Open' },
+    Assigned: { color: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20', label: 'Assigned' },
+    'In Progress': { color: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20', label: 'In Progress' },
+    Resolved: { color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20', label: 'Resolved' },
+    Closed: { color: 'bg-gray-500/10 text-gray-400 border-gray-500/20', label: 'Closed' },
+  };
+
+  const config = statusConfig[status] || statusConfig.Open;
+  return (
+    <span className={`px-3 py-1 rounded-full text-xs font-medium border ${config.color}`}>
+      {config.label}
+    </span>
+  );
+};
+
+// Priority Badge Component
+const PriorityBadge = ({ priority }) => {
+  const priorityConfig = {
+    Low: { color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20', label: 'Low' },
+    Medium: { color: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20', label: 'Medium' },
+    High: { color: 'bg-orange-500/10 text-orange-400 border-orange-500/20', label: 'High' },
+    Critical: { color: 'bg-red-500/10 text-red-400 border-red-500/20', label: 'Critical' },
+  };
+
+  const config = priorityConfig[priority] || priorityConfig.Medium;
+  return (
+    <span className={`px-3 py-1 rounded-full text-xs font-medium border ${config.color}`}>
+      {config.label}
+    </span>
+  );
+};
+
+// Stat Card Component
+const StatCard = ({ title, count, icon: Icon, color, subtitle, onClick }) => {
+  const colorMap = {
+    cyan: 'bg-cyan-500/10 text-cyan-400',
+    emerald: 'bg-emerald-500/10 text-emerald-400',
+    yellow: 'bg-yellow-500/10 text-yellow-400',
+    indigo: 'bg-indigo-500/10 text-indigo-400',
+    red: 'bg-red-500/10 text-red-400',
+    purple: 'bg-purple-500/10 text-purple-400',
+  };
+
+  return (
+    <div 
+      onClick={onClick}
+      className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-6 hover:bg-white/10 transition-all duration-300 group cursor-pointer"
+    >
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-sm text-white/50 font-medium">{title}</p>
+          <p className="text-3xl font-bold text-white mt-1">{count}</p>
+          {subtitle && (
+            <p className="text-xs text-white/30 mt-1">{subtitle}</p>
+          )}
+        </div>
+        <div className={`p-3 rounded-xl ${colorMap[color]} group-hover:scale-110 transition-transform duration-300`}>
+          <Icon className="w-6 h-6" />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// Quick Action Card Component
+const QuickActionCard = ({ icon: Icon, title, description, onClick, color }) => {
+  const colorMap = {
+    cyan: 'bg-cyan-500/10 text-cyan-400',
+    emerald: 'bg-emerald-500/10 text-emerald-400',
+    indigo: 'bg-indigo-500/10 text-indigo-400',
+    purple: 'bg-purple-500/10 text-purple-400',
+    yellow: 'bg-yellow-500/10 text-yellow-400',
+  };
+
+  return (
+    <div
+      onClick={onClick}
+      className="p-4 bg-white/5 border border-white/10 rounded-xl cursor-pointer hover:bg-white/10 transition-all duration-300 hover:translate-y-[-2px] group"
+    >
+      <div className="flex items-start gap-3">
+        <div className={`p-2 rounded-lg ${colorMap[color]} group-hover:scale-110 transition-transform duration-300`}>
+          <Icon className="w-5 h-5" />
+        </div>
+        <div className="flex-1">
+          <h4 className="text-sm font-semibold text-white">{title}</h4>
+          <p className="text-xs text-white/40 mt-0.5">{description}</p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// Ticket Row Component
+const TicketRow = ({ ticket, onClick }) => {
+  return (
+    <tr
+      onClick={() => onClick(ticket.id)}
+      className="hover:bg-white/5 transition-colors cursor-pointer"
+    >
+      <td className="px-4 py-3 text-sm text-cyan-400 font-mono font-medium">
+        {ticket.id}
+      </td>
+      <td className="px-4 py-3 text-sm text-white/80 font-medium max-w-[150px] truncate">
+        {ticket.title}
+      </td>
+      <td className="px-4 py-3 text-sm text-white/50 hidden md:table-cell">
+        {ticket.createdBy?.name || 'Unknown'}
+      </td>
+      <td className="px-4 py-3 text-sm text-white/50 hidden lg:table-cell">
+        {ticket.category}
+      </td>
+      <td className="px-4 py-3 hidden sm:table-cell">
+        <PriorityBadge priority={ticket.priority} />
+      </td>
+      <td className="px-4 py-3">
+        <StatusBadge status={ticket.status} />
+      </td>
+    </tr>
+  );
+};
 
 const SupportDashboard = () => {
   const { user } = useAuth();
@@ -22,224 +152,332 @@ const SupportDashboard = () => {
   const { showNotification } = useNotification();
 
   const [loading, setLoading] = useState(true);
-  const [summary, setSummary] = useState({
-    counts: { open: 0, assigned: 0, inProgress: 0, resolved: 0, closed: 0 },
-    recentTickets: [], // For engineers, this holds tickets assigned to them
+  const [tickets, setTickets] = useState([]);
+  const [assignedTickets, setAssignedTickets] = useState([]);
+  const [stats, setStats] = useState({
+    assigned: 0,
+    open: 0,
+    resolved: 0,
+    closed: 0,
+    inProgress: 0,
   });
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterStatus, setFilterStatus] = useState('all');
+  const [filterPriority, setFilterPriority] = useState('all');
+  const [showFilters, setShowFilters] = useState(false);
 
   useEffect(() => {
-    const fetchSummary = async () => {
-      try {
-        setLoading(true);
-        const data = await ticketService.getDashboardSummary();
-        setSummary(data);
-      } catch (err) {
-        showNotification(err.message || 'Failed to fetch dashboard data', 'error');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchSummary();
+    fetchDashboardData();
   }, []);
 
+  const fetchDashboardData = async () => {
+    try {
+      setLoading(true);
+      
+      // Get all tickets
+      const allTickets = await ticketService.getAll();
+      setTickets(allTickets);
+
+      // Get tickets assigned to current engineer
+      const assigned = allTickets.filter(t => t.assignedTo?.id === user.id);
+      setAssignedTickets(assigned);
+
+      // Calculate stats
+      const newStats = {
+        assigned: assigned.length,
+        open: allTickets.filter(t => t.status === 'Open').length,
+        inProgress: allTickets.filter(t => t.status === 'In Progress').length,
+        resolved: allTickets.filter(t => t.status === 'Resolved').length,
+        closed: allTickets.filter(t => t.status === 'Closed').length,
+      };
+      setStats(newStats);
+    } catch (err) {
+      showNotification(err.message || 'Failed to fetch dashboard data', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getFilteredTickets = () => {
+    let filtered = [...assignedTickets];
+
+    if (searchTerm) {
+      filtered = filtered.filter(ticket =>
+        ticket.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        ticket.id?.toLowerCase().includes(searchTerm.toLowerCase())
+      );
+    }
+
+    if (filterStatus !== 'all') {
+      filtered = filtered.filter(ticket => ticket.status === filterStatus);
+    }
+
+    if (filterPriority !== 'all') {
+      filtered = filtered.filter(ticket => ticket.priority === filterPriority);
+    }
+
+    return filtered;
+  };
+
+  const displayedTickets = getFilteredTickets();
+
+  const handleTicketClick = (ticketId) => {
+    navigate(`/tickets/${ticketId}`);
+  };
+
+  const handleAssignTicket = () => {
+    navigate('/tickets/queue');
+  };
+
+  const handleViewAllTickets = () => {
+    navigate('/tickets/my');
+  };
+
   if (loading) {
-    return <LoadingSpinner message="Loading engineer console..." />;
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-cyan-500/30 border-t-cyan-500 rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-white/60">Loading engineer console...</p>
+        </div>
+      </div>
+    );
   }
 
-  const { counts, recentTickets } = summary;
-
   return (
-    <Box>
-      {/* Welcome Header */}
-      <Box mb={4}>
-        <Typography variant="h4" fontWeight={800} gutterBottom>
-          Engineer Console: {user.name} 🛠️
-        </Typography>
-        <Typography variant="body1" color="text.secondary">
-          Manage, triage, and resolve incoming IT support issues.
-        </Typography>
-      </Box>
+    <div>
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-white flex items-center gap-3">
+            <WrenchScrewdriverIcon className="w-8 h-8 text-cyan-400" />
+            Engineer Console: {user?.name || 'User'} 🛠️
+          </h1>
+          <p className="text-white/50 mt-1">
+            Manage, triage, and resolve incoming IT support issues.
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={fetchDashboardData}
+            className="flex items-center gap-2 px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-white/60 hover:text-white hover:bg-white/10 transition-colors"
+          >
+            <ArrowPathIcon className="w-5 h-5" />
+            <span className="hidden sm:inline">Refresh</span>
+          </button>
+        </div>
+      </div>
 
-      {/* Summary metric cards */}
-      <Grid container spacing={3} mb={5}>
-        <Grid item xs={12} sm={6} md={3}>
-          <DashboardCard
-            title="My Assigned Tickets"
-            count={recentTickets.length} // Number of tickets assigned to this engineer
-            icon={AssignmentIndIcon}
-            color="primary"
-          />
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <DashboardCard
-            title="Open Queue"
-            count={counts.open} // Unassigned tickets waiting
-            icon={RadioButtonCheckedIcon}
-            color="info"
-          />
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <DashboardCard
-            title="Total Resolved"
-            count={counts.resolved}
-            icon={CheckCircleIcon}
-            color="resolved"
-          />
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <DashboardCard
-            title="Total Closed"
-            count={counts.closed}
-            icon={ArchiveIcon}
-            color="default"
-          />
-        </Grid>
-      </Grid>
+      {/* Stats Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 mb-6">
+        <StatCard
+          title="Assigned to Me"
+          count={stats.assigned}
+          icon={UserIcon}
+          color="cyan"
+          subtitle="Active tickets"
+          onClick={handleViewAllTickets}
+        />
+        <StatCard
+          title="Open Queue"
+          count={stats.open}
+          icon={QueueListIcon}
+          color="yellow"
+          subtitle="Awaiting assignment"
+          onClick={handleAssignTicket}
+        />
+        <StatCard
+          title="In Progress"
+          count={stats.inProgress}
+          icon={ClockIcon}
+          color="indigo"
+          subtitle="Working on"
+        />
+        <StatCard
+          title="Resolved"
+          count={stats.resolved}
+          icon={CheckCircleIcon}
+          color="emerald"
+          subtitle="Completed"
+        />
+        <StatCard
+          title="Closed"
+          count={stats.closed}
+          icon={XCircleIcon}
+          color="purple"
+          subtitle="Verified"
+        />
+      </div>
 
-      <Grid container spacing={4}>
-        {/* Recent Assigned Tickets */}
-        <Grid item xs={12} lg={8}>
-          <Paper sx={{ p: 3, height: '100%' }}>
-            <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
-              <Typography variant="h6" fontWeight={700}>
-                Your Assigned Queue (Recent)
-              </Typography>
-              <Button
-                endIcon={<ArrowForwardIcon />}
-                onClick={() => navigate('/tickets/my')} // Redirects to assigned tickets view
-                size="small"
+      {/* Quick Actions */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <QuickActionCard
+          icon={QueueListIcon}
+          title="View Support Queue"
+          description="See all open tickets waiting for assignment"
+          onClick={handleAssignTicket}
+          color="cyan"
+        />
+        <QuickActionCard
+          icon={UserIcon}
+          title="My Assigned Tickets"
+          description="View all tickets assigned to you"
+          onClick={handleViewAllTickets}
+          color="emerald"
+        />
+        <QuickActionCard
+          icon={ChartBarIcon}
+          title="Analytics Dashboard"
+          description="View performance metrics and reports"
+          onClick={() => navigate('/analytics')}
+          color="indigo"
+        />
+        <QuickActionCard
+          icon={UserGroupIcon}
+          title="Team Overview"
+          description="See your team members and their status"
+          onClick={() => navigate('/team')}
+          color="purple"
+        />
+      </div>
+
+      {/* Your Assigned Tickets Table */}
+      <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl overflow-hidden">
+        <div className="p-4 sm:p-6 border-b border-white/10">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-semibold text-white flex items-center gap-2">
+                <DocumentTextIcon className="w-5 h-5 text-cyan-400" />
+                Your Assigned Queue
+              </h2>
+              <p className="text-xs text-white/30 mt-0.5">
+                {assignedTickets.length} ticket{assignedTickets.length !== 1 ? 's' : ''} assigned to you
+              </p>
+            </div>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              {/* Search */}
+              <div className="relative flex-1 sm:flex-none">
+                <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
+                <input
+                  type="text"
+                  placeholder="Search tickets..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="w-full sm:w-48 pl-9 pr-4 py-2 bg-white/5 border border-white/10 rounded-xl text-white placeholder-white/30 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:border-transparent"
+                />
+              </div>
+              <button
+                onClick={() => setShowFilters(!showFilters)}
+                className="flex items-center gap-2 px-3 py-2 bg-white/5 border border-white/10 rounded-xl text-white/60 hover:text-white hover:bg-white/10 transition-colors text-sm"
               >
-                Go to Queue
-              </Button>
-            </Box>
-            <Divider sx={{ mb: 2 }} />
-
-            {recentTickets.length === 0 ? (
-              <Box py={6} textAlign="center">
-                <Typography variant="body1" color="text.secondary" gutterBottom>
-                  No tickets currently assigned to you.
-                </Typography>
-                <Typography variant="body2" color="text.disabled">
-                  Check the 'Open Queue' to pull new support requests.
-                </Typography>
-              </Box>
-            ) : (
-              <Box sx={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-                  <thead>
-                    <tr style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                      <th style={{ padding: '12px 8px', color: 'gray', fontSize: '0.8rem', fontWeight: 700 }}>ID</th>
-                      <th style={{ padding: '12px 8px', color: 'gray', fontSize: '0.8rem', fontWeight: 700 }}>TITLE</th>
-                      <th style={{ padding: '12px 8px', color: 'gray', fontSize: '0.8rem', fontWeight: 700 }}>DEPT / CREATOR</th>
-                      <th style={{ padding: '12px 8px', color: 'gray', fontSize: '0.8rem', fontWeight: 700 }}>PRIORITY</th>
-                      <th style={{ padding: '12px 8px', color: 'gray', fontSize: '0.8rem', fontWeight: 700 }}>STATUS</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recentTickets.map((t) => (
-                      <tr
-                        key={t.id}
-                        onClick={() => navigate(`/tickets/${t.id}`)}
-                        style={{
-                          cursor: 'pointer',
-                          borderBottom: '1px solid rgba(255, 255, 255, 0.04)',
-                          transition: 'background 0.2s',
-                        }}
-                        onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.02)')}
-                        onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
-                      >
-                        <td style={{ padding: '16px 8px', fontWeight: 700, color: '#a78bfa' }}>{t.id}</td>
-                        <td style={{ padding: '16px 8px', fontWeight: 600, maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</td>
-                        <td style={{ padding: '16px 8px', color: 'gray', fontSize: '0.9rem' }}>
-                          {t.createdBy?.name || 'Anonymous'}
-                        </td>
-                        <td style={{ padding: '16px 8px' }}>
-                          <PriorityBadge priority={t.priority} />
-                        </td>
-                        <td style={{ padding: '16px 8px' }}>
-                          <StatusBadge status={t.status} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </Box>
-            )}
-          </Paper>
-        </Grid>
-
-        {/* Quick Actions & AI Triage Panel */}
-        <Grid item xs={12} lg={4}>
-          <Paper sx={{ p: 3, height: '100%', display: 'flex', flexDirection: 'column' }}>
-            <Typography variant="h6" fontWeight={700} mb={2}>
-              Queue Management
-            </Typography>
-            <Divider sx={{ mb: 3 }} />
-
-            <Stack spacing={2.5} flexGrow={1}>
-              <Paper
-                onClick={() => navigate('/tickets/my')}
-                sx={{
-                  p: 2.5,
-                  cursor: 'pointer',
-                  backgroundColor: 'background.cardLight',
-                  border: '1px solid rgba(255,255,255,0.04)',
-                  transition: 'all 0.2s',
-                  '&:hover': {
-                    transform: 'translateY(-2px)',
-                    borderColor: 'primary.main',
-                    boxShadow: '0 4px 12px rgba(167, 139, 250, 0.1)',
-                  },
-                }}
+                <FunnelIcon className="w-4 h-4" />
+                <ChevronDownIcon className={`w-3 h-3 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+              </button>
+              <button
+                onClick={handleViewAllTickets}
+                className="text-sm text-cyan-400 hover:text-cyan-300 font-medium transition-colors whitespace-nowrap"
               >
-                <Box display="flex" alignItems="center" gap={2}>
-                  <Box
-                    sx={{
-                      p: 1,
-                      borderRadius: '8px',
-                      backgroundColor: 'rgba(56, 189, 248, 0.1)',
-                      color: 'info.main',
-                    }}
-                  >
-                    <SearchIcon />
-                  </Box>
-                  <Box>
-                    <Typography variant="body1" fontWeight={700}>
-                      Triage Open Tickets
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      Inspect and assign pending unassigned requests.
-                    </Typography>
-                  </Box>
-                </Box>
-              </Paper>
-            </Stack>
+                View All
+                <svg className="w-4 h-4 inline ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
+                </svg>
+              </button>
+            </div>
+          </div>
 
-            {/* Future AI Features Slots */}
-            <Box
-              sx={{
-                mt: 4,
-                p: 2.5,
-                borderRadius: '12px',
-                border: '1px dashed rgba(16, 185, 129, 0.3)',
-                backgroundColor: 'rgba(16, 185, 129, 0.03)',
-              }}
+          {/* Filter Options */}
+          {showFilters && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4 pt-4 border-t border-white/10">
+              <div>
+                <label className="block text-sm font-medium text-white/60 mb-1.5">Status</label>
+                <select
+                  value={filterStatus}
+                  onChange={(e) => setFilterStatus(e.target.value)}
+                  className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50"
+                >
+                  <option value="all" className="bg-[#111827]">All Status</option>
+                  <option value="Open" className="bg-[#111827]">Open</option>
+                  <option value="Assigned" className="bg-[#111827]">Assigned</option>
+                  <option value="In Progress" className="bg-[#111827]">In Progress</option>
+                  <option value="Resolved" className="bg-[#111827]">Resolved</option>
+                  <option value="Closed" className="bg-[#111827]">Closed</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-white/60 mb-1.5">Priority</label>
+                <select
+                  value={filterPriority}
+                  onChange={(e) => setFilterPriority(e.target.value)}
+                  className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50"
+                >
+                  <option value="all" className="bg-[#111827]">All Priority</option>
+                  <option value="Low" className="bg-[#111827]">Low</option>
+                  <option value="Medium" className="bg-[#111827]">Medium</option>
+                  <option value="High" className="bg-[#111827]">High</option>
+                  <option value="Critical" className="bg-[#111827]">Critical</option>
+                </select>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {displayedTickets.length === 0 ? (
+          <div className="p-8 text-center">
+            <DocumentTextIcon className="w-12 h-12 text-white/20 mx-auto mb-3" />
+            <p className="text-white/60 font-medium">No tickets assigned to you</p>
+            <p className="text-white/30 text-sm mt-1">
+              {searchTerm || filterStatus !== 'all' || filterPriority !== 'all'
+                ? 'Try adjusting your filters or search terms'
+                : 'Check the open queue for tickets that need attention'}
+            </p>
+            <button
+              onClick={handleAssignTicket}
+              className="mt-4 px-4 py-2 bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-600 hover:to-emerald-600 text-white text-sm font-medium rounded-xl transition-all duration-300"
             >
-              <Box display="flex" alignItems="center" gap={1} mb={1}>
-                <AutoAwesomeIcon sx={{ color: 'secondary.main', fontSize: '18px' }} />
-                <Typography variant="caption" color="secondary.main" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                  AI Copilot Features
-                </Typography>
-              </Box>
-              <Typography variant="body2" color="text.secondary">
-                Future integration: AuraAI will suggest similar resolutions, forecast ticket SLA times, and alert you on duplicate reports.
-              </Typography>
-            </Box>
-          </Paper>
-        </Grid>
-      </Grid>
-    </Box>
+              View Open Queue
+            </button>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-white/5">
+                <tr>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider">Ticket ID</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider">Title</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider hidden md:table-cell">Creator</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider hidden lg:table-cell">Category</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider hidden sm:table-cell">Priority</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {displayedTickets.map((ticket) => (
+                  <TicketRow
+                    key={ticket.id}
+                    ticket={ticket}
+                    onClick={handleTicketClick}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Footer Stats */}
+        <div className="px-4 sm:px-6 py-3 border-t border-white/10 bg-white/5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-white/30">
+            <div className="flex items-center gap-4">
+              <span>Showing {displayedTickets.length} of {assignedTickets.length} assigned tickets</span>
+              <span>•</span>
+              <span>Open Queue: {stats.open}</span>
+            </div>
+            <div>
+              Last updated: {new Date().toLocaleString()}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 };
 

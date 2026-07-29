@@ -2,24 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 import {
-  Box,
-  Card,
-  CardContent,
-  Typography,
-  TextField,
-  Button,
-  MenuItem,
-  Stack,
-  Divider,
-  Paper,
-  Alert,
-  AlertTitle,
-  Grid,
-} from '@mui/material';
-import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
-import CloudUploadIcon from '@mui/icons-material/CloudUpload';
-import RestoreIcon from '@mui/icons-material/Restore';
-import SendIcon from '@mui/icons-material/Send';
+  SparklesIcon,
+  DocumentTextIcon,
+  ExclamationTriangleIcon,
+  CloudArrowUpIcon,
+  ArrowPathIcon,
+  PaperAirplaneIcon,
+} from '@heroicons/react/24/outline';
 import { ticketService } from '../../services/ticketService';
 import { useNotification } from '../../context/NotificationContext';
 
@@ -163,219 +152,238 @@ const CreateTicket = () => {
   };
 
   return (
-    <Box>
-      <Box mb={4}>
-        <Typography variant="h4" fontWeight={800} gutterBottom>
-          Create IT Support Ticket
-        </Typography>
-        <Typography variant="body1" color="text.secondary">
-          Describe the problem you are experiencing and our IT Support team will resolve it.
-        </Typography>
-      </Box>
+    <div className="min-h-screen bg-[#111827] p-4 sm:p-6">
+      <div className="max-w-7xl mx-auto">
+        {/* Header */}
+        <div className="mb-6">
+          <h1 className="text-2xl sm:text-3xl font-bold text-white flex items-center gap-3">
+            <DocumentTextIcon className="w-8 h-8 text-cyan-400" />
+            Create IT Support Ticket
+          </h1>
+          <p className="text-white/50 mt-1">
+            Describe the problem you are experiencing and our IT Support team will resolve it.
+          </p>
+        </div>
 
-      <Grid container spacing={4}>
-        {/* Form Container */}
-        <Grid item xs={12} lg={8}>
-          <Card>
-            <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Form Container */}
+          <div className="lg:col-span-2">
+            <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-6">
               <form onSubmit={handleSubmit(onSubmit)} noValidate>
-                <Stack spacing={3}>
-                  <TextField
-                    fullWidth
-                    label="Ticket Title"
-                    variant="outlined"
-                    placeholder="Short summary of the issue (e.g. Printer jammed on 3rd floor)"
-                    {...register('title', { required: 'Title is required' })}
-                    error={Boolean(errors.title)}
-                    helperText={errors.title?.message}
-                  />
+                <div className="space-y-5">
+                  {/* Title */}
+                  <div>
+                    <label className="block text-sm font-medium text-white/60 mb-1.5">
+                      Ticket Title *
+                    </label>
+                    <input
+                      type="text"
+                      className={`w-full px-4 py-3 bg-white/5 border ${
+                        errors.title ? 'border-red-500/50' : 'border-white/10'
+                      } rounded-xl text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:border-transparent transition-all duration-200`}
+                      placeholder="Short summary of the issue (e.g. Printer jammed on 3rd floor)"
+                      {...register('title', { required: 'Title is required' })}
+                    />
+                    {errors.title && (
+                      <p className="mt-1 text-xs text-red-400">{errors.title.message}</p>
+                    )}
+                  </div>
 
-                  <TextField
-                    fullWidth
-                    multiline
-                    rows={6}
-                    label="Description"
-                    variant="outlined"
-                    placeholder="Provide details about the issue. Include error codes, location, or circumstances if applicable."
-                    {...register('description', { required: 'Description is required' })}
-                    error={Boolean(errors.description)}
-                    helperText={errors.description?.message}
-                  />
+                  {/* Description */}
+                  <div>
+                    <label className="block text-sm font-medium text-white/60 mb-1.5">
+                      Description *
+                    </label>
+                    <textarea
+                      rows={6}
+                      className={`w-full px-4 py-3 bg-white/5 border ${
+                        errors.description ? 'border-red-500/50' : 'border-white/10'
+                      } rounded-xl text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:border-transparent transition-all duration-200 resize-none`}
+                      placeholder="Provide details about the issue. Include error codes, location, or circumstances if applicable."
+                      {...register('description', { required: 'Description is required' })}
+                    />
+                    {errors.description && (
+                      <p className="mt-1 text-xs text-red-400">{errors.description.message}</p>
+                    )}
+                  </div>
 
-                  <Grid container spacing={3}>
-                    <Grid item xs={12} sm={6}>
-                      <TextField
-                        select
-                        fullWidth
-                        label="Category"
-                        variant="outlined"
-                        defaultValue=""
+                  {/* Category and Priority */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-white/60 mb-1.5">
+                        Category *
+                      </label>
+                      <select
+                        className={`w-full px-4 py-3 bg-white/5 border ${
+                          errors.category ? 'border-red-500/50' : 'border-white/10'
+                        } rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:border-transparent appearance-none transition-all duration-200`}
                         {...register('category', { required: 'Category is required' })}
-                        error={Boolean(errors.category)}
-                        helperText={errors.category?.message}
                       >
+                        <option value="" className="bg-[#111827]">Select Category</option>
                         {CATEGORIES.map((cat) => (
-                          <MenuItem key={cat} value={cat}>
+                          <option key={cat} value={cat} className="bg-[#111827]">
                             {cat}
-                          </MenuItem>
+                          </option>
                         ))}
-                      </TextField>
-                    </Grid>
+                      </select>
+                      {errors.category && (
+                        <p className="mt-1 text-xs text-red-400">{errors.category.message}</p>
+                      )}
+                    </div>
 
-                    <Grid item xs={12} sm={6}>
-                      <TextField
-                        select
-                        fullWidth
-                        label="Priority"
-                        variant="outlined"
-                        defaultValue=""
+                    <div>
+                      <label className="block text-sm font-medium text-white/60 mb-1.5">
+                        Priority *
+                      </label>
+                      <select
+                        className={`w-full px-4 py-3 bg-white/5 border ${
+                          errors.priority ? 'border-red-500/50' : 'border-white/10'
+                        } rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:border-transparent appearance-none transition-all duration-200`}
                         {...register('priority', { required: 'Priority is required' })}
-                        error={Boolean(errors.priority)}
-                        helperText={errors.priority?.message}
                       >
+                        <option value="" className="bg-[#111827]">Select Priority</option>
                         {PRIORITIES.map((pri) => (
-                          <MenuItem key={pri} value={pri}>
+                          <option key={pri} value={pri} className="bg-[#111827]">
                             {pri}
-                          </MenuItem>
+                          </option>
                         ))}
-                      </TextField>
-                    </Grid>
-                  </Grid>
+                      </select>
+                      {errors.priority && (
+                        <p className="mt-1 text-xs text-red-400">{errors.priority.message}</p>
+                      )}
+                    </div>
+                  </div>
 
-                  {/* File Upload Option */}
-                  <Box>
-                    <Typography variant="body2" color="text.secondary" fontWeight={600} mb={1}>
+                  {/* File Upload */}
+                  <div>
+                    <label className="block text-sm font-medium text-white/60 mb-1.5">
                       Attachment (Optional)
-                    </Typography>
-                    <Box display="flex" alignItems="center" gap={2}>
-                      <Button
-                        component="label"
-                        variant="outlined"
-                        startIcon={<CloudUploadIcon />}
-                        sx={{ borderColor: 'rgba(255,255,255,0.12)', color: 'text.primary' }}
-                      >
-                        Choose File
+                    </label>
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <label className="flex items-center gap-2 px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
+                        <CloudArrowUpIcon className="w-5 h-5" />
+                        <span>Choose File</span>
                         <input
                           type="file"
                           hidden
                           onChange={handleFileChange}
                           accept=".pdf,.png,.jpg,.jpeg,.txt,.log,.zip"
                         />
-                      </Button>
-                      <Typography variant="body2" color="text.secondary">
+                      </label>
+                      <span className="text-sm text-white/40">
                         {fileName || 'No file chosen (Max: 5MB)'}
-                      </Typography>
-                    </Box>
-                  </Box>
+                      </span>
+                    </div>
+                  </div>
 
-                  <Divider />
-
-                  <Box display="flex" justifyContent="flex-end" gap={2}>
-                    <Button
-                      variant="text"
-                      color="inherit"
+                  <div className="border-t border-white/10 pt-4 flex flex-col sm:flex-row justify-end gap-3">
+                    <button
+                      type="button"
                       onClick={handleResetForm}
-                      startIcon={<RestoreIcon />}
+                      className="flex items-center justify-center gap-2 px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-white/60 hover:text-white hover:bg-white/10 transition-colors"
                     >
-                      Reset
-                    </Button>
-                    <Button
+                      <ArrowPathIcon className="w-5 h-5" />
+                      <span>Reset</span>
+                    </button>
+                    <button
                       type="submit"
-                      variant="contained"
-                      color="primary"
                       disabled={loading}
-                      startIcon={<SendIcon />}
+                      className="flex items-center justify-center gap-2 px-6 py-2.5 bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-600 hover:to-emerald-600 text-white font-semibold rounded-xl shadow-lg shadow-cyan-500/30 transition-all duration-300 hover:shadow-cyan-500/40 disabled:opacity-70 disabled:cursor-not-allowed"
                     >
-                      {loading ? 'Submitting...' : 'Submit Ticket'}
-                    </Button>
-                  </Box>
-                </Stack>
+                      {loading ? (
+                        <>
+                          <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                          <span>Submitting...</span>
+                        </>
+                      ) : (
+                        <>
+                          <PaperAirplaneIcon className="w-5 h-5" />
+                          <span>Submit Ticket</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
               </form>
-            </CardContent>
-          </Card>
-        </Grid>
+            </div>
+          </div>
 
-        {/* AI Helper Panel */}
-        <Grid item xs={12} lg={4}>
-          <Stack spacing={3}>
-            <Paper
-              sx={{
-                p: 3,
-                border: '1px solid rgba(167, 139, 250, 0.25)',
-                background: 'linear-gradient(135deg, rgba(167, 139, 250, 0.05) 0%, rgba(139, 92, 246, 0.02) 100%)',
-              }}
-            >
-              <Box display="flex" alignItems="center" gap={1.5} mb={2}>
-                <AutoAwesomeIcon sx={{ color: 'primary.main' }} />
-                <Typography variant="h6" fontWeight={800}>
-                  AuraAI Helper
-                </Typography>
-              </Box>
+          {/* AI Helper Panel */}
+          <div className="lg:col-span-1">
+            <div className="space-y-4">
+              {/* AI Helper Card */}
+              <div className="bg-gradient-to-br from-indigo-500/5 to-purple-500/5 backdrop-blur-sm border border-indigo-500/20 rounded-2xl p-6">
+                <div className="flex items-center gap-2 mb-4">
+                  <SparklesIcon className="w-6 h-6 text-cyan-400" />
+                  <h3 className="text-lg font-bold text-white">AuraAI Helper</h3>
+                </div>
 
-              <Typography variant="body2" color="text.secondary" mb={3}>
-                Our system predicts optimal classifications in real-time based on your input to speed up routing.
-              </Typography>
+                <p className="text-sm text-white/50 mb-4">
+                  Our system predicts optimal classifications in real-time based on your input to speed up routing.
+                </p>
 
-              <Stack spacing={2.5}>
-                {/* AI Category Slot */}
-                <Box>
-                  <Typography variant="caption" color="text.disabled" fontWeight={700}>
-                    AI SUGGESTED CATEGORY
-                  </Typography>
-                  {aiSuggestedCategory ? (
-                    <Box display="flex" justifyContent="space-between" alignItems="center" mt={0.5}>
-                      <Typography variant="body2" fontWeight={700} color="primary.light">
-                        {aiSuggestedCategory} <span style={{ fontSize: '11px', fontWeight: 500, color: 'gray' }}>(Auto predicted)</span>
-                      </Typography>
-                      <Button size="small" variant="outlined" onClick={applyAiCategory}>
-                        Apply
-                      </Button>
-                    </Box>
-                  ) : (
-                    <Typography variant="body2" color="text.disabled" fontStyle="italic" mt={0.5}>
-                      Type title to predict...
-                    </Typography>
-                  )}
-                </Box>
+                <div className="space-y-4">
+                  {/* AI Category */}
+                  <div>
+                    <p className="text-xs font-semibold text-white/30 uppercase tracking-wider">AI Suggested Category</p>
+                    {aiSuggestedCategory ? (
+                      <div className="flex items-center justify-between gap-2 mt-1 p-2 bg-white/5 rounded-lg">
+                        <span className="text-sm text-cyan-400 font-medium">{aiSuggestedCategory}</span>
+                        <span className="text-xs text-white/30">(Auto predicted)</span>
+                        <button
+                          onClick={applyAiCategory}
+                          className="px-3 py-1 text-xs bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 rounded-lg transition-colors"
+                        >
+                          Apply
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-white/30 italic mt-1">Type title to predict...</p>
+                    )}
+                  </div>
 
-                <Divider sx={{ opacity: 0.5 }} />
+                  <div className="border-t border-white/10" />
 
-                {/* AI Priority Slot */}
-                <Box>
-                  <Typography variant="caption" color="text.disabled" fontWeight={700}>
-                    AI SUGGESTED PRIORITY
-                  </Typography>
-                  {aiSuggestedPriority ? (
-                    <Box display="flex" justifyContent="space-between" alignItems="center" mt={0.5}>
-                      <Typography variant="body2" fontWeight={700} color="primary.light">
-                        {aiSuggestedPriority} <span style={{ fontSize: '11px', fontWeight: 500, color: 'gray' }}>(Sentiment based)</span>
-                      </Typography>
-                      <Button size="small" variant="outlined" onClick={applyAiPriority}>
-                        Apply
-                      </Button>
-                    </Box>
-                  ) : (
-                    <Typography variant="body2" color="text.disabled" fontStyle="italic" mt={0.5}>
-                      Write description to evaluate...
-                    </Typography>
-                  )}
-                </Box>
-              </Stack>
-            </Paper>
+                  {/* AI Priority */}
+                  <div>
+                    <p className="text-xs font-semibold text-white/30 uppercase tracking-wider">AI Suggested Priority</p>
+                    {aiSuggestedPriority ? (
+                      <div className="flex items-center justify-between gap-2 mt-1 p-2 bg-white/5 rounded-lg">
+                        <span className="text-sm text-cyan-400 font-medium">{aiSuggestedPriority}</span>
+                        <span className="text-xs text-white/30">(Sentiment based)</span>
+                        <button
+                          onClick={applyAiPriority}
+                          className="px-3 py-1 text-xs bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 rounded-lg transition-colors"
+                        >
+                          Apply
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-white/30 italic mt-1">Write description to evaluate...</p>
+                    )}
+                  </div>
+                </div>
+              </div>
 
-            {/* AI Duplicate Alerts Slot */}
-            {aiDuplicateAlert && (
-              <Alert severity="warning" variant="outlined" sx={{ borderRadius: 3 }}>
-                <AlertTitle sx={{ fontWeight: 700 }}>Potential Duplicate Ticket</AlertTitle>
-                <Typography variant="body2">
-                  AuraAI noticed a similar VPN ticket (<strong>TKT-1001</strong>) was recently filed. You may want to review it instead of creating a duplicate.
-                </Typography>
-              </Alert>
-            )}
-          </Stack>
-        </Grid>
-      </Grid>
-    </Box>
+              {/* AI Duplicate Alert */}
+              {aiDuplicateAlert && (
+                <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-2xl p-4">
+                  <div className="flex items-start gap-3">
+                    <ExclamationTriangleIcon className="w-5 h-5 text-yellow-400 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <h4 className="text-sm font-semibold text-yellow-400">Potential Duplicate Ticket</h4>
+                      <p className="text-xs text-white/50 mt-1">
+                        AuraAI noticed a similar VPN ticket (<strong className="text-white/70">TKT-1001</strong>) was recently filed. You may want to review it instead of creating a duplicate.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 };
 

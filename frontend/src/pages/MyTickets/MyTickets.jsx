@@ -1,15 +1,89 @@
 import React, { useEffect, useState } from 'react';
-import { Box, Typography, Paper, Tab, Tabs, Button, Tooltip } from '@mui/material';
-import FileDownloadIcon from '@mui/icons-material/FileDownload';
+import { useNavigate } from 'react-router-dom';
+import {
+  TicketIcon,
+  FunnelIcon,
+  MagnifyingGlassIcon,
+  PlusCircleIcon,
+  ChevronDownIcon,
+  ArrowPathIcon,
+  DocumentArrowDownIcon,
+} from '@heroicons/react/24/outline';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { ticketService } from '../../services/ticketService';
-import TicketTable from '../../components/TicketTable/TicketTable';
-import LoadingSpinner from '../../components/LoadingSpinner/LoadingSpinner';
-import { CATEGORIES } from '../CreateTicket/CreateTicket';
-import { useNavigate } from 'react-router-dom';
 
-const STATUSES = ['Open', 'Assigned', 'In Progress', 'Resolved', 'Closed'];
+// Status Badge Component
+const StatusBadge = ({ status }) => {
+  const statusConfig = {
+    open: { color: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20', label: 'Open' },
+    assigned: { color: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20', label: 'Assigned' },
+    inProgress: { color: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20', label: 'In Progress' },
+    resolved: { color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20', label: 'Resolved' },
+    closed: { color: 'bg-gray-500/10 text-gray-400 border-gray-500/20', label: 'Closed' },
+  };
+
+  const config = statusConfig[status] || statusConfig.open;
+  return (
+    <span className={`px-3 py-1 rounded-full text-xs font-medium border ${config.color}`}>
+      {config.label}
+    </span>
+  );
+};
+
+// Priority Badge Component
+const PriorityBadge = ({ priority }) => {
+  const priorityConfig = {
+    low: { color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20', label: 'Low' },
+    medium: { color: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20', label: 'Medium' },
+    high: { color: 'bg-orange-500/10 text-orange-400 border-orange-500/20', label: 'High' },
+    critical: { color: 'bg-red-500/10 text-red-400 border-red-500/20', label: 'Critical' },
+  };
+
+  const config = priorityConfig[priority] || priorityConfig.low;
+  return (
+    <span className={`px-3 py-1 rounded-full text-xs font-medium border ${config.color}`}>
+      {config.label}
+    </span>
+  );
+};
+
+// Status Filter Button Component
+const StatusFilterButton = ({ status, count, active, onClick }) => {
+  const statusColors = {
+    all: 'bg-white/5 text-white/60 hover:text-white hover:bg-white/10',
+    open: 'bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/20',
+    assigned: 'bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20',
+    inProgress: 'bg-yellow-500/10 text-yellow-400 hover:bg-yellow-500/20',
+    resolved: 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20',
+    closed: 'bg-gray-500/10 text-gray-400 hover:bg-gray-500/20',
+  };
+
+  const activeColors = {
+    all: 'bg-white/20 text-white',
+    open: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30',
+    assigned: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30',
+    inProgress: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/30',
+    resolved: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+    closed: 'bg-gray-500/20 text-gray-300 border-gray-500/30',
+  };
+
+  return (
+    <button
+      onClick={onClick}
+      className={`px-4 py-2 rounded-xl text-sm font-medium transition-all duration-200 ${
+        active ? activeColors[status] : statusColors[status]
+      } border ${active ? 'border-white/20' : 'border-transparent'}`}
+    >
+      <span className="capitalize">{status === 'all' ? 'All' : status}</span>
+      {count > 0 && (
+        <span className={`ml-2 text-xs ${active ? 'text-white/70' : 'text-white/30'}`}>
+          ({count})
+        </span>
+      )}
+    </button>
+  );
+};
 
 const MyTickets = () => {
   const { user } = useAuth();
@@ -18,19 +92,24 @@ const MyTickets = () => {
 
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterStatus, setFilterStatus] = useState('all');
+  const [filterPriority, setFilterPriority] = useState('all');
+  const [showFilters, setShowFilters] = useState(false);
 
-  // Tab state for Support Engineers ('all' vs 'assigned')
-  const [tabValue, setTabValue] = useState(0);
+  const CATEGORIES = ['Hardware', 'Software', 'Network', 'Security', 'Other'];
+  const STATUSES = ['open', 'assigned', 'inProgress', 'resolved', 'closed'];
+  const PRIORITIES = ['low', 'medium', 'high', 'critical'];
+
+  useEffect(() => {
+    fetchTickets();
+  }, []);
 
   const fetchTickets = async () => {
     try {
       setLoading(true);
-      let data = [];
-      if (user.role === 'Support Engineer') {
-        data = await ticketService.getAll();
-      } else {
-        data = await ticketService.getMyTickets();
-      }
+      // Employee only - get their own tickets
+      const data = await ticketService.getMyTickets();
       setTickets(data);
     } catch (err) {
       showNotification(err.message || 'Failed to fetch tickets list', 'error');
@@ -39,26 +118,46 @@ const MyTickets = () => {
     }
   };
 
-  useEffect(() => {
-    fetchTickets();
-  }, [user]);
+  // Filter tickets
+  const getDisplayedTickets = () => {
+    let filtered = [...tickets];
 
-  const handleTicketClick = (id) => {
-    navigate(`/tickets/${id}`);
+    // Apply search
+    if (searchTerm) {
+      filtered = filtered.filter(ticket =>
+        ticket.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        ticket.id?.toLowerCase().includes(searchTerm.toLowerCase())
+      );
+    }
+
+    // Apply status filter
+    if (filterStatus !== 'all') {
+      filtered = filtered.filter(ticket => ticket.status === filterStatus);
+    }
+
+    // Apply priority filter
+    if (filterPriority !== 'all') {
+      filtered = filtered.filter(ticket => ticket.priority === filterPriority);
+    }
+
+    return filtered;
   };
 
-  const handleTabChange = (event, newValue) => {
-    setTabValue(newValue);
+  const displayedTickets = getDisplayedTickets();
+
+  // Get counts for status filters
+  const getStatusCounts = () => {
+    const counts = { all: tickets.length };
+    STATUSES.forEach(status => {
+      counts[status] = tickets.filter(t => t.status === status).length;
+    });
+    return counts;
   };
 
-  // Filter tickets for support engineers based on active tab
-  const displayedTickets = 
-    user.role === 'Support Engineer' && tabValue === 1
-      ? tickets.filter((t) => t.assignedTo?.id === user.id)
-      : tickets;
+  const statusCounts = getStatusCounts();
 
   const handleExportCSV = () => {
-    const headers = ['ID', 'Title', 'Category', 'Priority', 'Status', 'Created Date', 'Assigned To'];
+    const headers = ['ID', 'Title', 'Category', 'Priority', 'Status', 'Created Date'];
     const rows = displayedTickets.map((t) => [
       t.id,
       `"${(t.title || '').replace(/"/g, '""')}"`,
@@ -66,87 +165,233 @@ const MyTickets = () => {
       t.priority,
       t.status,
       t.createdDate ? new Date(t.createdDate).toLocaleDateString() : '',
-      t.assignedTo?.name || 'Unassigned',
     ]);
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `tickets_${new Date().toISOString().split('T')[0]}.csv`;
+    link.download = `my_tickets_${new Date().toISOString().split('T')[0]}.csv`;
     link.click();
     URL.revokeObjectURL(url);
     showNotification(`Exported ${displayedTickets.length} tickets to CSV`, 'success');
   };
 
   if (loading) {
-    return <LoadingSpinner message="Retrieving support tickets..." />;
+    return (
+      <div className="min-h-screen bg-[#111827] flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-cyan-500/30 border-t-cyan-500 rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-white/60">Retrieving your support tickets...</p>
+        </div>
+      </div>
+    );
   }
 
-  const pageTitle = user.role === 'Support Engineer' ? 'IT Support Queue' : 'My Support Tickets';
-  const pageSub = user.role === 'Support Engineer' 
-    ? 'View, assign, and resolve tickets filed by company employees.'
-    : 'Track the status and resolution notes of your filed tickets.';
-
   return (
-    <Box>
-      <Box mb={4} display="flex" justifyContent="space-between" alignItems="flex-start" flexWrap="wrap" gap={2}>
-        <Box>
-          <Typography variant="h4" fontWeight={800} gutterBottom>
-            {pageTitle}
-          </Typography>
-          <Typography variant="body1" color="text.secondary">
-            {pageSub}
-          </Typography>
-        </Box>
-        <Tooltip title={`Export ${displayedTickets.length} ticket(s) to CSV`}>
-          <Button
-            id="export-csv-btn"
-            variant="outlined"
-            startIcon={<FileDownloadIcon />}
-            onClick={handleExportCSV}
-            disabled={displayedTickets.length === 0}
-            size="small"
-            sx={{
-              borderColor: 'rgba(167,139,250,0.3)',
-              color: 'primary.main',
-              '&:hover': { borderColor: 'primary.main', backgroundColor: 'rgba(167,139,250,0.08)' },
-              alignSelf: 'flex-start',
-              mt: { xs: 0, sm: 0.5 },
-            }}
-          >
-            Export CSV
-          </Button>
-        </Tooltip>
-      </Box>
+    <div className="min-h-screen bg-[#111827] p-4 sm:p-6">
+      <div className="max-w-7xl mx-auto">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-white flex items-center gap-3">
+              <TicketIcon className="w-8 h-8 text-cyan-400" />
+              My Support Tickets
+            </h1>
+            <p className="text-white/50 mt-1">
+              Track the status and resolution notes of your filed tickets.
+            </p>
+          </div>
+          <div className="flex items-center gap-3 w-full sm:w-auto">
+            <button
+              onClick={handleExportCSV}
+              disabled={displayedTickets.length === 0}
+              className="flex items-center gap-2 px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-white/60 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <DocumentArrowDownIcon className="w-5 h-5" />
+              <span className="hidden sm:inline">Export CSV</span>
+            </button>
+            <button
+              onClick={() => navigate('/tickets/create')}
+              className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-600 hover:to-emerald-600 text-white font-semibold rounded-xl shadow-lg shadow-cyan-500/30 transition-all duration-300 hover:shadow-cyan-500/40 whitespace-nowrap"
+            >
+              <PlusCircleIcon className="w-5 h-5" />
+              <span>New Ticket</span>
+            </button>
+          </div>
+        </div>
 
-      {/* Tabs for Support Engineers */}
-      {user.role === 'Support Engineer' && (
-        <Paper sx={{ mb: 3 }}>
-          <Tabs
-            value={tabValue}
-            onChange={handleTabChange}
-            indicatorColor="primary"
-            textColor="primary"
-            sx={{ px: 2 }}
-          >
-            <Tab label="All Tickets Queue" sx={{ fontWeight: 700, py: 2 }} />
-            <Tab label={`Assigned to Me (${tickets.filter((t) => t.assignedTo?.id === user.id).length})`} sx={{ fontWeight: 700, py: 2 }} />
-          </Tabs>
-        </Paper>
-      )}
+        {/* Status Filter Bar */}
+        <div className="flex flex-wrap gap-2 mb-4">
+          <StatusFilterButton
+            status="all"
+            count={statusCounts.all}
+            active={filterStatus === 'all'}
+            onClick={() => setFilterStatus('all')}
+          />
+          {STATUSES.map(status => (
+            <StatusFilterButton
+              key={status}
+              status={status}
+              count={statusCounts[status] || 0}
+              active={filterStatus === status}
+              onClick={() => setFilterStatus(status)}
+            />
+          ))}
+        </div>
 
-      <Paper sx={{ p: { xs: 2, sm: 3 } }}>
-        <TicketTable
-          tickets={displayedTickets}
-          onTicketClick={handleTicketClick}
-          categories={CATEGORIES}
-          statuses={STATUSES}
-        />
-      </Paper>
-    </Box>
+        {/* Search and Filters */}
+        <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-4 mb-6">
+          <div className="flex flex-col sm:flex-row gap-4">
+            <div className="flex-1 relative">
+              <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-white/30" />
+              <input
+                type="text"
+                placeholder="Search by title or ticket ID..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-10 pr-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:border-transparent"
+              />
+            </div>
+            <button
+              onClick={() => setShowFilters(!showFilters)}
+              className="flex items-center gap-2 px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-white/60 hover:text-white hover:bg-white/10 transition-colors"
+            >
+              <FunnelIcon className="w-5 h-5" />
+              <span>Filters</span>
+              <ChevronDownIcon className={`w-4 h-4 transition-transform ${showFilters ? 'rotate-180' : ''}`} />
+            </button>
+            <button
+              onClick={fetchTickets}
+              className="flex items-center gap-2 px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-white/60 hover:text-white hover:bg-white/10 transition-colors"
+            >
+              <ArrowPathIcon className="w-5 h-5" />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
+          </div>
+
+          {/* Filter Options */}
+          {showFilters && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4 pt-4 border-t border-white/10">
+              <div>
+                <label className="block text-sm font-medium text-white/60 mb-1.5">Priority</label>
+                <select
+                  value={filterPriority}
+                  onChange={(e) => setFilterPriority(e.target.value)}
+                  className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50"
+                >
+                  <option value="all" className="bg-[#111827]">All Priorities</option>
+                  {PRIORITIES.map(priority => (
+                    <option key={priority} value={priority} className="bg-[#111827] capitalize">
+                      {priority}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-white/60 mb-1.5">Category</label>
+                <select
+                  className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50"
+                >
+                  <option value="all" className="bg-[#111827]">All Categories</option>
+                  {CATEGORIES.map(category => (
+                    <option key={category} value={category} className="bg-[#111827]">
+                      {category}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Results Count */}
+        <div className="mb-4 flex items-center justify-between">
+          <p className="text-sm text-white/40">
+            Showing {displayedTickets.length} ticket{displayedTickets.length !== 1 ? 's' : ''}
+          </p>
+          {filterStatus !== 'all' && (
+            <button
+              onClick={() => setFilterStatus('all')}
+              className="text-sm text-cyan-400 hover:text-cyan-300 transition-colors"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+
+        {/* Tickets Table */}
+        {displayedTickets.length === 0 ? (
+          <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-12 text-center">
+            <TicketIcon className="w-16 h-16 text-white/20 mx-auto mb-4" />
+            <h3 className="text-lg font-semibold text-white mb-2">No tickets found</h3>
+            <p className="text-white/40 text-sm">
+              {searchTerm || filterStatus !== 'all' || filterPriority !== 'all'
+                ? 'Try adjusting your filters or search terms'
+                : 'You haven\'t created any tickets yet. Click "New Ticket" to get started'}
+            </p>
+          </div>
+        ) : (
+          <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-white/5">
+                  <tr>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider">Ticket ID</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider">Title</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider hidden sm:table-cell">Category</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider hidden md:table-cell">Priority</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider">Status</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider hidden lg:table-cell">Created</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {displayedTickets.map((ticket) => (
+                    <tr
+                      key={ticket.id}
+                      onClick={() => navigate(`/tickets/${ticket.id}`)}
+                      className="hover:bg-white/5 transition-colors cursor-pointer"
+                    >
+                      <td className="px-4 py-3 text-sm text-cyan-400 font-mono font-medium">
+                        #{ticket.id}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-white/80 font-medium max-w-[150px] truncate">
+                        {ticket.title}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-white/50 hidden sm:table-cell">
+                        {ticket.category}
+                      </td>
+                      <td className="px-4 py-3 hidden md:table-cell">
+                        <PriorityBadge priority={ticket.priority} />
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusBadge status={ticket.status} />
+                      </td>
+                      <td className="px-4 py-3 text-sm text-white/40 hidden lg:table-cell">
+                        {ticket.createdDate ? new Date(ticket.createdDate).toLocaleDateString() : 'N/A'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Footer Stats */}
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 text-xs text-white/30">
+          <div className="flex items-center gap-6">
+            <span>Total: {tickets.length} tickets</span>
+            <span>•</span>
+            <span>Showing: {displayedTickets.length}</span>
+          </div>
+          <div>
+            Last updated: {new Date().toLocaleString()}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 };
 
 export default MyTickets;
-export { STATUSES };

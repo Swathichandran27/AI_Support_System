@@ -1,694 +1,502 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  Box,
-  Typography,
-  Paper,
-  Grid,
-  Stack,
-  Divider,
-  Button,
-  TextField,
-  MenuItem,
-  Alert,
-  List,
-  ListItem,
-  ListItemText,
-  ListItemIcon,
-  Avatar,
-  IconButton,
-  Tooltip,
-} from '@mui/material';
-import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import PersonIcon from '@mui/icons-material/Person';
-import CalendarTodayIcon from '@mui/icons-material/CalendarToday';
-import AttachmentIcon from '@mui/icons-material/Attachment';
-import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
-import AssignmentIndIcon from '@mui/icons-material/AssignmentInd';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import SaveIcon from '@mui/icons-material/Save';
-import TimelineIcon from '@mui/icons-material/Timeline';
-import SendIcon from '@mui/icons-material/Send';
-import ChatBubbleOutlineRounded from '@mui/icons-material/ChatBubbleOutlineRounded';
+  ArrowLeftIcon,
+  ChatBubbleLeftRightIcon,
+  PaperAirplaneIcon,
+  ClockIcon,
+  UserIcon,
+  CalendarIcon,
+  TagIcon,
+  ExclamationTriangleIcon,
+  DocumentTextIcon,
+  CheckCircleIcon,
+  PlusCircleIcon,
+  UserCircleIcon,
+} from '@heroicons/react/24/outline';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { ticketService } from '../../services/ticketService';
-import { commentService } from '../../services/commentService';
-import { isMockEnabled } from '../../services/apiClient';
-import LoadingSpinner from '../../components/LoadingSpinner/LoadingSpinner';
-import StatusBadge from '../../components/StatusBadge/StatusBadge';
-import PriorityBadge from '../../components/PriorityBadge/PriorityBadge';
-import ConfirmationDialog from '../../components/ConfirmationDialog/ConfirmationDialog';
-import { STATUSES } from '../MyTickets/MyTickets';
+
+// Status Badge Component
+const StatusBadge = ({ status }) => {
+  const statusConfig = {
+    Open: { color: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20', label: 'Open' },
+    Assigned: { color: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20', label: 'Assigned' },
+    'In Progress': { color: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20', label: 'In Progress' },
+    Resolved: { color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20', label: 'Resolved' },
+    Closed: { color: 'bg-gray-500/10 text-gray-400 border-gray-500/20', label: 'Closed' },
+  };
+
+  const config = statusConfig[status] || statusConfig.Open;
+  return (
+    <span className={`px-3 py-1 rounded-full text-xs font-medium border ${config.color}`}>
+      {config.label}
+    </span>
+  );
+};
+
+// Priority Badge Component
+const PriorityBadge = ({ priority }) => {
+  const priorityConfig = {
+    Low: { color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20', label: 'Low' },
+    Medium: { color: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20', label: 'Medium' },
+    High: { color: 'bg-orange-500/10 text-orange-400 border-orange-500/20', label: 'High' },
+    Critical: { color: 'bg-red-500/10 text-red-400 border-red-500/20', label: 'Critical' },
+  };
+
+  const config = priorityConfig[priority] || priorityConfig.Medium;
+  return (
+    <span className={`px-3 py-1 rounded-full text-xs font-medium border ${config.color}`}>
+      {config.label}
+    </span>
+  );
+};
+
+// Comment Component
+const Comment = ({ comment, isSupport }) => {
+  return (
+    <div className={`flex gap-3 ${isSupport ? 'flex-row-reverse' : ''}`}>
+      <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
+        isSupport 
+          ? 'bg-gradient-to-br from-indigo-500 to-purple-500' 
+          : 'bg-gradient-to-br from-cyan-500 to-emerald-500'
+      }`}>
+        <span className="text-white text-xs font-semibold">
+          {comment.user?.charAt(0)?.toUpperCase() || 'U'}
+        </span>
+      </div>
+      <div className={`flex-1 ${isSupport ? 'text-right' : ''}`}>
+        <div className={`flex items-center gap-2 ${isSupport ? 'justify-end' : ''}`}>
+          <span className="text-sm font-semibold text-white">{comment.user || 'Anonymous'}</span>
+          <span className="text-xs text-white/30">
+            {new Date(comment.date).toLocaleString()}
+          </span>
+          {isSupport && (
+            <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-400 border border-indigo-500/20">
+              Support
+            </span>
+          )}
+        </div>
+        <p className={`text-sm text-white/70 mt-1 ${isSupport ? 'text-right' : ''}`}>
+          {comment.event}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+// History/Activity Item Component
+const HistoryItem = ({ history }) => {
+  const getActivityIcon = (event) => {
+    if (event.includes('Created')) return <PlusCircleIcon className="w-4 h-4 text-cyan-400" />;
+    if (event.includes('Assigned')) return <UserIcon className="w-4 h-4 text-indigo-400" />;
+    if (event.includes('Status')) return <CheckCircleIcon className="w-4 h-4 text-emerald-400" />;
+    if (event.includes('Resolution')) return <DocumentTextIcon className="w-4 h-4 text-yellow-400" />;
+    return <ClockIcon className="w-4 h-4 text-white/30" />;
+  };
+
+  return (
+    <div className="flex items-start gap-3 py-2">
+      <div className="p-1.5 rounded-lg bg-white/5">
+        {getActivityIcon(history.event)}
+      </div>
+      <div className="flex-1">
+        <p className="text-sm text-white/70">{history.event}</p>
+        <div className="flex items-center gap-3 mt-0.5">
+          <p className="text-xs text-white/30">by {history.user || 'System'}</p>
+          <p className="text-xs text-white/30">
+            {new Date(history.date).toLocaleString()}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 const TicketDetails = () => {
   const { id } = useParams();
-  const navigate = useNavigate();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const { showNotification } = useNotification();
 
   const [ticket, setTicket] = useState(null);
   const [loading, setLoading] = useState(true);
-  
-  // Engineer action states
-  const [statusVal, setStatusVal] = useState('');
-  const [resolutionNotes, setResolutionNotes] = useState('');
-  const [actionLoading, setActionLoading] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [comment, setComment] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [activeTab, setActiveTab] = useState('comments');
 
-  // AI Suggestions lists based on ticket category (Simulated)
-  const [aiSolutions, setAiSolutions] = useState([]);
-  const [aiSimilarTickets, setAiSimilarTickets] = useState([]);
+  useEffect(() => {
+    fetchTicket();
+  }, [id]);
 
-  // Comments / chat state
-  const [comments, setComments] = useState([]);
-  const [commentText, setCommentText] = useState('');
-  const [commentLoading, setCommentLoading] = useState(false);
-  const commentsEnabled = isMockEnabled();
-
-  const fetchTicketDetails = async () => {
+  const fetchTicket = async () => {
     try {
       setLoading(true);
       const data = await ticketService.getById(id);
       setTicket(data);
-      setStatusVal(data.status);
-      setResolutionNotes(data.resolutionNotes || '');
-      generateAiSuggestions(data.category);
-
-      if (commentsEnabled) {
-        const ticketComments = await commentService.getComments(id);
-        setComments(ticketComments);
-      }
     } catch (err) {
-      showNotification(err.message || 'Failed to load ticket details', 'error');
+      showNotification(err.message || 'Failed to fetch ticket', 'error');
       navigate('/tickets/my');
     } finally {
       setLoading(false);
     }
   };
 
-  const generateAiSuggestions = (category) => {
-    const cat = category?.toLowerCase();
-    if (cat === 'vpn') {
-      setAiSolutions([
-        'Reset MTU size on local network adapter to 1350.',
-        'Flush DNS cache using "ipconfig /flushdns".',
-        'Verify if Cisco AnyConnect is updated to v4.10+.',
-      ]);
-      setAiSimilarTickets([
-        { id: 'TKT-0892', title: 'AnyConnect drops connection post 1 PM', status: 'Resolved' },
-        { id: 'TKT-0754', title: 'VPN authentication failure on Windows 11', status: 'Resolved' },
-      ]);
-    } else if (cat === 'password') {
-      setAiSolutions([
-        'Check if account is locked out in Active Directory.',
-        'Trigger temporary password expiration bypass.',
-        'Verify employee phone number for SMS authentication reset.',
-      ]);
-      setAiSimilarTickets([
-        { id: 'TKT-0994', title: 'ADP login account locked', status: 'Resolved' },
-      ]);
-    } else if (cat === 'hardware') {
-      setAiSolutions([
-        'Printer spooler service needs restart on print server.',
-        'Clear error jam queue via HP Web Jetadmin panel.',
-        'Hardware reset printer (unplug for 60 seconds).',
-      ]);
-      setAiSimilarTickets([
-        { id: 'TKT-0955', title: '2nd floor printer shows spooler fault', status: 'Resolved' },
-      ]);
-    } else {
-      setAiSolutions([
-        'Reboot client workstation to refresh DHCP and sessions.',
-        'Inspect department firewall logs for blocked ports.',
-      ]);
-      setAiSimilarTickets([]);
-    }
-  };
+  const handleAddComment = async (e) => {
+    e.preventDefault();
+    if (!comment.trim()) return;
 
-  useEffect(() => {
-    fetchTicketDetails();
-  }, [id]);
-
-  const handlePostComment = async () => {
-    if (!commentsEnabled) {
-      showNotification('Comments are only available in sandbox mode.', 'info');
-      return;
-    }
-
-    const trimmed = commentText.trim();
-    if (!trimmed) return;
-    setCommentLoading(true);
+    setSubmitting(true);
     try {
-      const newComment = await commentService.addComment(ticket.id, trimmed, user);
-      setComments((prev) => [...prev, newComment]);
-      setCommentText('');
-    } catch (err) {
-      showNotification('Failed to post comment', 'error');
-    } finally {
-      setCommentLoading(false);
-    }
-  };
+      // Add comment as a history entry
+      const updatedTicket = {
+        ...ticket,
+        history: [
+          ...ticket.history,
+          {
+            date: new Date().toISOString(),
+            event: comment,
+            user: user?.name || 'Anonymous',
+          }
+        ],
+        updatedDate: new Date().toISOString(),
+      };
 
-  const handleSelfAssign = async () => {
-    setActionLoading(true);
-    try {
-      const updated = await ticketService.assign(ticket.id, user.id);
-      setTicket(updated);
-      setStatusVal(updated.status);
-      showNotification('Ticket successfully assigned to you', 'success');
-    } catch (err) {
-      showNotification(err.message || 'Failed to assign ticket', 'error');
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleStatusChange = (e) => {
-    setStatusVal(e.target.value);
-  };
-
-  const handleSaveChanges = async () => {
-    // If transitioning to Resolved, check if resolution notes are provided
-    if (statusVal === 'Resolved' && !resolutionNotes.trim()) {
-      showNotification('Resolution notes are required when status is Resolved', 'warning');
-      return;
-    }
-
-    setConfirmOpen(true);
-  };
-
-  const executeSaveChanges = async () => {
-    setConfirmOpen(false);
-    setActionLoading(true);
-    try {
-      let updated = ticket;
-      
-      // Update status if changed
-      if (statusVal !== ticket.status) {
-        updated = await ticketService.updateStatus(ticket.id, statusVal);
+      // Update in localStorage (mock) or API
+      if (isMockEnabled()) {
+        const tickets = JSON.parse(localStorage.getItem('mock_tickets') || '[]');
+        const ticketIndex = tickets.findIndex((t) => t.id === id);
+        if (ticketIndex !== -1) {
+          tickets[ticketIndex] = updatedTicket;
+          localStorage.setItem('mock_tickets', JSON.stringify(tickets));
+        }
       }
-      
-      // Add resolution notes if provided/changed
-      if (resolutionNotes.trim() !== (ticket.resolutionNotes || '')) {
-        updated = await ticketService.addResolution(ticket.id, resolutionNotes);
-      }
-      
-      setTicket(updated);
-      showNotification('Ticket successfully updated', 'success');
+
+      setTicket(updatedTicket);
+      showNotification('Comment added successfully', 'success');
+      setComment('');
     } catch (err) {
-      showNotification(err.message || 'Failed to save updates', 'error');
+      showNotification(err.message || 'Failed to add comment', 'error');
     } finally {
-      setActionLoading(false);
+      setSubmitting(false);
     }
   };
 
-  if (loading || !ticket) {
-    return <LoadingSpinner message="Retrieving ticket configuration..." />;
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#111827] flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-cyan-500/30 border-t-cyan-500 rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-white/60">Loading ticket details...</p>
+        </div>
+      </div>
+    );
   }
 
-  const isEngineer = user.role === 'Support Engineer';
-  const isAssignedToMe = ticket.assignedTo?.id === user.id;
+  if (!ticket) return null;
 
-  const formattedDate = (dateString) => {
-    if (!dateString) return '';
-    return new Date(dateString).toLocaleString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
+  // Get comments from history (events that look like comments)
+  const comments = ticket.history?.filter(h => 
+    !h.event.includes('Ticket') && 
+    !h.event.includes('Status') && 
+    !h.event.includes('Resolution') &&
+    !h.event.includes('Assigned')
+  ) || [];
+
+  // Get activity/history (excluding comments)
+  const activities = ticket.history?.filter(h => 
+    h.event.includes('Ticket') || 
+    h.event.includes('Status') || 
+    h.event.includes('Resolution') ||
+    h.event.includes('Assigned')
+  ) || [];
+
+  const isSupport = user?.role === 'Support Engineer';
 
   return (
-    <Box>
-      {/* Top back actions */}
-      <Box mb={3}>
-        <Button startIcon={<ArrowBackIcon />} onClick={() => navigate('/tickets/my')} sx={{ color: 'text.secondary' }}>
-          Back to list
-        </Button>
-      </Box>
+    <div className="min-h-screen bg-[#111827] p-4 sm:p-6">
+      <div className="max-w-5xl mx-auto">
+        {/* Header */}
+        <div className="flex items-center gap-4 mb-6">
+          <button
+            onClick={() => navigate('/tickets/my')}
+            className="p-2 rounded-lg hover:bg-white/10 transition-colors group"
+          >
+            <ArrowLeftIcon className="w-5 h-5 text-white/60 group-hover:text-white" />
+          </button>
+          <div className="flex-1">
+            <div className="flex items-center gap-3 flex-wrap">
+              <h1 className="text-2xl font-bold text-white">{ticket.id}</h1>
+              <StatusBadge status={ticket.status} />
+              <PriorityBadge priority={ticket.priority} />
+            </div>
+            <p className="text-white/60 mt-1">{ticket.title}</p>
+          </div>
+        </div>
 
-      {/* Ticket Header */}
-      <Box mb={4} display="flex" flexDirection={{ xs: 'column', md: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', md: 'center' }} gap={2}>
-        <Box>
-          <Stack direction="row" spacing={1.5} alignItems="center" mb={1}>
-            <Typography variant="h6" fontWeight={800} color="primary.main">
-              {ticket.id}
-            </Typography>
-            <PriorityBadge priority={ticket.priority} />
-            <StatusBadge status={ticket.status} />
-          </Stack>
-          <Typography variant="h4" fontWeight={800}>
-            {ticket.title}
-          </Typography>
-        </Box>
-        <Box>
-          <Typography variant="body2" color="text.secondary">
-            Category: <strong>{ticket.category}</strong>
-          </Typography>
-        </Box>
-      </Box>
+        {/* Main Content */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left Column - Main Content */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* Description Card */}
+            <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-6">
+              <h2 className="text-lg font-semibold text-white mb-3">Description</h2>
+              <p className="text-white/70 leading-relaxed">{ticket.description}</p>
 
-      <Grid container spacing={4}>
-        {/* Left Column: Details & Timeline */}
-        <Grid item xs={12} lg={8}>
-          <Stack spacing={4}>
-            {/* Description */}
-            <Paper sx={{ p: 3 }}>
-              <Typography variant="h6" fontWeight={700} mb={2}>
-                Description
-              </Typography>
-              <Divider sx={{ mb: 2 }} />
-              <Typography variant="body1" sx={{ whiteSpace: 'pre-line' }}>
-                {ticket.description}
-              </Typography>
+              {/* Ticket Metadata */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-6 border-t border-white/10">
+                <div>
+                  <p className="text-xs text-white/30">Category</p>
+                  <p className="text-sm text-white/70 mt-1">{ticket.category}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-white/30">Created</p>
+                  <p className="text-sm text-white/70 mt-1">
+                    {new Date(ticket.createdDate).toLocaleDateString()}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-white/30">Created By</p>
+                  <p className="text-sm text-white/70 mt-1">{ticket.createdBy?.name || 'Unknown'}</p>
+                </div>
+                {ticket.assignedTo && (
+                  <div>
+                    <p className="text-xs text-white/30">Assigned To</p>
+                    <p className="text-sm text-white/70 mt-1">{ticket.assignedTo?.name || 'Unassigned'}</p>
+                  </div>
+                )}
+              </div>
 
-              {/* Attachment */}
+              {/* Attachment if exists */}
               {ticket.attachment && (
-                <Box mt={4} sx={{ p: 1.5, borderRadius: 2, border: '1px solid rgba(255,255,255,0.06)', backgroundColor: 'background.cardLight', width: 'fit-content' }}>
-                  <Stack direction="row" spacing={1.5} alignItems="center">
-                    <AttachmentIcon color="action" />
-                    <Box>
-                      <Typography variant="body2" fontWeight={700}>
-                        {ticket.attachment.name}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {ticket.attachment.size}
-                      </Typography>
-                    </Box>
-                  </Stack>
-                </Box>
+                <div className="mt-4 pt-4 border-t border-white/10">
+                  <p className="text-xs text-white/30">Attachment</p>
+                  <div className="flex items-center gap-2 mt-1">
+                    <DocumentTextIcon className="w-4 h-4 text-cyan-400" />
+                    <span className="text-sm text-white/70">{ticket.attachment.name}</span>
+                    <span className="text-xs text-white/30">({ticket.attachment.size})</span>
+                  </div>
+                </div>
               )}
-            </Paper>
 
-            {/* Resolution Notes Display */}
-            {ticket.resolutionNotes && (
-              <Alert severity="success" variant="outlined" icon={<CheckCircleIcon />} sx={{ borderRadius: 3, p: 2 }}>
-                <Typography variant="subtitle2" fontWeight={700} gutterBottom>
-                  Resolution Notes
-                </Typography>
-                <Typography variant="body2" sx={{ whiteSpace: 'pre-line' }}>
-                  {ticket.resolutionNotes}
-                </Typography>
-              </Alert>
-            )}
+              {/* Resolution Notes if resolved */}
+              {ticket.resolutionNotes && (
+                <div className="mt-4 pt-4 border-t border-white/10">
+                  <p className="text-xs text-white/30">Resolution Notes</p>
+                  <p className="text-sm text-emerald-400/70 mt-1">{ticket.resolutionNotes}</p>
+                </div>
+              )}
+            </div>
 
-            {/* History Timeline */}
-            <Paper sx={{ p: 3 }}>
-              <Typography variant="h6" fontWeight={700} mb={2.5} display="flex" alignItems="center" gap={1.5}>
-                <TimelineIcon color="primary" /> Ticket History Timeline
-              </Typography>
-              <Divider sx={{ mb: 3 }} />
-
-              <Stack spacing={3} sx={{ position: 'relative', pl: 2, '&:before': { content: '""', position: 'absolute', top: 0, bottom: 0, left: 15, width: 2, backgroundColor: 'divider' } }}>
-                {ticket.history?.map((event, idx) => (
-                  <Box key={idx} sx={{ position: 'relative', display: 'flex', gap: 3 }}>
-                    {/* Node Dot */}
-                    <Box
-                      sx={{
-                        position: 'absolute',
-                        left: -9,
-                        top: 4,
-                        width: 10,
-                        height: 10,
-                        borderRadius: '50%',
-                        backgroundColor: 'primary.main',
-                        border: '2px solid #090d16',
-                      }}
-                    />
-                    <Box sx={{ pl: 2 }}>
-                      <Typography variant="body2" fontWeight={700} color="text.primary">
-                        {event.event}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary" display="block">
-                        By {event.user} • {formattedDate(event.date)}
-                      </Typography>
-                    </Box>
-                  </Box>
-                ))}
-              </Stack>
-            </Paper>
-
-            {/* Comments / Thread */}
-            <Paper sx={{ p: 3 }}>
-              <Box display="flex" alignItems="center" gap={1.5} mb={2}>
-                <ChatBubbleOutlineRounded color="action" />
-                <Typography variant="h6" fontWeight={700}>
-                  Comments & Communication
-                </Typography>
-                {comments.length > 0 && (
-                  <Box
-                    sx={{
-                      ml: 'auto',
-                      px: 1,
-                      py: 0.25,
-                      borderRadius: 99,
-                      backgroundColor: 'primary.main',
-                      color: 'white',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                    }}
+            {/* Tabs */}
+            <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl overflow-hidden">
+              <div className="border-b border-white/10">
+                <div className="flex">
+                  <button
+                    onClick={() => setActiveTab('comments')}
+                    className={`px-6 py-3 text-sm font-medium transition-colors relative ${
+                      activeTab === 'comments'
+                        ? 'text-cyan-400'
+                        : 'text-white/40 hover:text-white/60'
+                    }`}
                   >
-                    {comments.length}
-                  </Box>
-                )}
-              </Box>
-              <Divider sx={{ mb: 3 }} />
+                    <span className="flex items-center gap-2">
+                      <ChatBubbleLeftRightIcon className="w-4 h-4" />
+                      Comments ({comments.length})
+                    </span>
+                    {activeTab === 'comments' && (
+                      <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-cyan-500 to-emerald-500" />
+                    )}
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('activity')}
+                    className={`px-6 py-3 text-sm font-medium transition-colors relative ${
+                      activeTab === 'activity'
+                        ? 'text-cyan-400'
+                        : 'text-white/40 hover:text-white/60'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <ClockIcon className="w-4 h-4" />
+                      Activity ({activities.length})
+                    </span>
+                    {activeTab === 'activity' && (
+                      <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-cyan-500 to-emerald-500" />
+                    )}
+                  </button>
+                </div>
+              </div>
 
-              {/* Comment list */}
-              {commentsEnabled ? (
-                <Stack spacing={2.5} mb={3}>
-                  {comments.length === 0 ? (
-                    <Box textAlign="center" py={4}>
-                      <ChatBubbleOutlineRounded sx={{ fontSize: 40, color: 'text.disabled', mb: 1 }} />
-                      <Typography variant="body2" color="text.disabled">
-                        No comments yet. Start the conversation.
-                      </Typography>
-                    </Box>
-                  ) : (
-                    comments.map((c) => {
-                    const isMe = c.author?.id === user.id;
-                    return (
-                      <Box
-                        key={c.id}
-                        display="flex"
-                        gap={1.5}
-                        flexDirection={isMe ? 'row-reverse' : 'row'}
-                      >
-                        <Avatar
-                          sx={{
-                            width: 32,
-                            height: 32,
-                            flexShrink: 0,
-                            fontSize: '13px',
-                            fontWeight: 700,
-                            backgroundColor: isMe ? 'primary.dark' : 'rgba(255,255,255,0.1)',
-                          }}
-                        >
-                          {c.author?.name?.charAt(0)?.toUpperCase()}
-                        </Avatar>
-                        <Box sx={{ maxWidth: '75%' }}>
-                          <Box
-                            display="flex"
-                            gap={1}
-                            alignItems="center"
-                            mb={0.5}
-                            flexDirection={isMe ? 'row-reverse' : 'row'}
-                          >
-                            <Typography variant="caption" fontWeight={700}>
-                              {isMe ? 'You' : c.author?.name}
-                            </Typography>
-                            <Typography variant="caption" color="text.disabled">
-                              {c.author?.role === 'Support Engineer' ? '🔧' : '👤'}
-                              {' '}{new Date(c.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
-                            </Typography>
-                          </Box>
-                          <Box
-                            sx={{
-                              p: 1.5,
-                              borderRadius: isMe ? '12px 4px 12px 12px' : '4px 12px 12px 12px',
-                              backgroundColor: isMe
-                                ? 'rgba(167, 139, 250, 0.12)'
-                                : 'rgba(255,255,255,0.04)',
-                              border: isMe
-                                ? '1px solid rgba(167, 139, 250, 0.2)'
-                                : '1px solid rgba(255,255,255,0.06)',
-                            }}
-                          >
-                            <Typography variant="body2" sx={{ whiteSpace: 'pre-line', lineHeight: 1.6 }}>
-                              {c.text}
-                            </Typography>
-                          </Box>
-                        </Box>
-                      </Box>
-                    );
-                  })
-                )}
-              </Stack>
-              ) : (
-                <Alert severity="info" sx={{ mb: 3, borderRadius: 3 }}>
-                  Ticket comments are available in sandbox/mock mode only.
-                </Alert>
-              )}
-
-              {/* Comment input */}
-              <Box display="flex" gap={1.5} alignItems="flex-end">
-                <TextField
-                  fullWidth
-                  multiline
-                  maxRows={4}
-                  size="small"
-                  placeholder={commentsEnabled ? 'Write a comment or update...' : 'Comments are disabled for backend mode'}
-                  value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handlePostComment();
-                    }
-                  }}
-                  disabled={!commentsEnabled || commentLoading}
-                  sx={{ '& .MuiOutlinedInput-root': { borderRadius: 3 } }}
-                />
-                <Tooltip title={commentsEnabled ? 'Send (Enter)' : 'Comments disabled'}>
-                  <span>
-                    <IconButton
-                      onClick={handlePostComment}
-                      disabled={!commentsEnabled || !commentText.trim() || commentLoading}
-                      sx={{
-                        backgroundColor: commentsEnabled ? 'primary.main' : 'rgba(255,255,255,0.08)',
-                        color: commentsEnabled ? 'white' : 'text.disabled',
-                        '&:hover': { backgroundColor: commentsEnabled ? 'primary.dark' : 'rgba(255,255,255,0.08)' },
-                        width: 44,
-                        height: 44,
-                        borderRadius: 2,
-                      }}
-                    >
-                      <SendIcon sx={{ fontSize: 18 }} />
-                    </IconButton>
-                  </span>
-                </Tooltip>
-              </Box>
-            </Paper>
-          </Stack>
-        </Grid>
-
-        {/* Right Column: Actions & AI Triage */}
-        <Grid item xs={12} lg={4}>
-          <Stack spacing={4}>
-            {/* Meta Details Card */}
-            <Paper sx={{ p: 3 }}>
-              <Typography variant="h6" fontWeight={700} mb={2}>
-                Ticket Meta Info
-              </Typography>
-              <Divider sx={{ mb: 2 }} />
-              <Stack spacing={2}>
-                <Box display="flex" alignItems="center" gap={1.5}>
-                  <PersonIcon color="action" />
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      CREATED BY
-                    </Typography>
-                    <Typography variant="body2" fontWeight={600}>
-                      {ticket.createdBy?.name} ({ticket.createdBy?.email})
-                    </Typography>
-                  </Box>
-                </Box>
-
-                <Box display="flex" alignItems="center" gap={1.5}>
-                  <AssignmentIndIcon color="action" />
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      ASSIGNED TO
-                    </Typography>
-                    <Typography variant="body2" fontWeight={600}>
-                      {ticket.assignedTo?.name || 'Unassigned'}
-                    </Typography>
-                  </Box>
-                </Box>
-
-                <Box display="flex" alignItems="center" gap={1.5}>
-                  <CalendarTodayIcon color="action" />
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      CREATED DATE
-                    </Typography>
-                    <Typography variant="body2" fontWeight={600}>
-                      {formattedDate(ticket.createdDate)}
-                    </Typography>
-                  </Box>
-                </Box>
-              </Stack>
-            </Paper>
-
-            {/* Engineer Support panel */}
-            {isEngineer && (
-              <Paper sx={{ p: 3, border: '1px solid rgba(167, 139, 250, 0.15)' }}>
-                <Typography variant="h6" fontWeight={700} mb={2}>
-                  Support Actions
-                </Typography>
-                <Divider sx={{ mb: 2.5 }} />
-
-                <Stack spacing={3.5}>
-                  {/* Unassigned -> Self Assign trigger */}
-                  {!ticket.assignedTo && (
-                    <Button
-                      fullWidth
-                      variant="contained"
-                      onClick={handleSelfAssign}
-                      disabled={actionLoading}
-                      startIcon={<AssignmentIndIcon />}
-                    >
-                      Assign to Me
-                    </Button>
-                  )}
-
-                  {ticket.assignedTo && (
-                    <>
-                      {/* Status Dropdown */}
-                      <TextField
-                        select
-                        fullWidth
-                        label="Change Status"
-                        value={statusVal}
-                        onChange={handleStatusChange}
-                        disabled={actionLoading || !isAssignedToMe}
-                      >
-                        {STATUSES.map((stat) => (
-                          <MenuItem key={stat} value={stat}>
-                            {stat}
-                          </MenuItem>
-                        ))}
-                      </TextField>
-
-                      {/* Resolution Notes field */}
-                      <TextField
-                        fullWidth
-                        multiline
-                        rows={3}
-                        label="Resolution Notes"
-                        variant="outlined"
-                        placeholder="Add summary notes of the resolution. (Required to resolve)"
-                        value={resolutionNotes}
-                        onChange={(e) => setResolutionNotes(e.target.value)}
-                        disabled={actionLoading || !isAssignedToMe}
-                      />
-
-                      {/* Save Action */}
-                      {isAssignedToMe ? (
-                        <Button
-                          fullWidth
-                          variant="contained"
-                          color="secondary"
-                          onClick={handleSaveChanges}
-                          disabled={actionLoading}
-                          startIcon={<SaveIcon />}
-                        >
-                          Save updates
-                        </Button>
+              <div className="p-6">
+                {/* Comments Tab */}
+                {activeTab === 'comments' && (
+                  <>
+                    {/* Comments List */}
+                    <div className="space-y-4 max-h-[400px] overflow-y-auto mb-6">
+                      {comments.length === 0 ? (
+                        <div className="text-center py-8">
+                          <ChatBubbleLeftRightIcon className="w-12 h-12 text-white/20 mx-auto mb-3" />
+                          <p className="text-white/40 text-sm">No comments yet</p>
+                          <p className="text-white/20 text-xs mt-1">Be the first to comment</p>
+                        </div>
                       ) : (
-                        <Alert severity="info" sx={{ fontSize: '12px' }}>
-                          Only the assigned engineer ({ticket.assignedTo.name}) can update this ticket.
-                        </Alert>
+                        comments.map((comment, index) => (
+                          <Comment 
+                            key={index} 
+                            comment={comment} 
+                            isSupport={comment.user?.includes('Support') || comment.user === 'Jane Smith'}
+                          />
+                        ))
                       )}
-                    </>
-                  )}
-                </Stack>
-              </Paper>
-            )}
+                    </div>
 
-            {/* AI Assistant Suggestions */}
-            <Paper
-              sx={{
-                p: 3,
-                border: '1px solid rgba(16, 185, 129, 0.25)',
-                background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.05) 0%, rgba(5, 150, 105, 0.02) 100%)',
-              }}
-            >
-              <Box display="flex" alignItems="center" gap={1.5} mb={2}>
-                <AutoAwesomeIcon sx={{ color: 'secondary.main' }} />
-                <Typography variant="h6" fontWeight={800}>
-                  AuraAI Suggestions
-                </Typography>
-              </Box>
-
-              {/* Suggestions solutions list */}
-              <Box mb={3.5}>
-                <Typography variant="caption" color="text.disabled" fontWeight={700} sx={{ letterSpacing: '0.5px' }}>
-                  AI SUGGESTED SOLUTIONS
-                </Typography>
-                <List dense sx={{ pl: 0, mt: 1 }}>
-                  {aiSolutions.map((sol, idx) => (
-                    <ListItem key={idx} sx={{ px: 0, alignItems: 'flex-start' }}>
-                      <ListItemIcon sx={{ minWidth: 24, mt: 0.5 }}>
-                        <CheckCircleIcon sx={{ fontSize: 14, color: 'secondary.main' }} />
-                      </ListItemIcon>
-                      <ListItemText
-                        primary={sol}
-                        primaryTypographyProps={{ fontSize: '13px', color: 'text.secondary' }}
+                    {/* Add Comment */}
+                    <form onSubmit={handleAddComment} className="flex gap-3">
+                      <input
+                        type="text"
+                        value={comment}
+                        onChange={(e) => setComment(e.target.value)}
+                        placeholder="Add a comment..."
+                        className="flex-1 px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:border-transparent"
+                        disabled={submitting}
                       />
-                    </ListItem>
-                  ))}
-                </List>
-              </Box>
-
-              <Divider sx={{ opacity: 0.5, mb: 2 }} />
-
-              {/* Similar Tickets widget */}
-              <Box>
-                <Typography variant="caption" color="text.disabled" fontWeight={700} sx={{ letterSpacing: '0.5px' }}>
-                  SIMILAR PAST RESOLUTIONS
-                </Typography>
-                {aiSimilarTickets.length === 0 ? (
-                  <Typography variant="body2" color="text.disabled" fontStyle="italic" mt={1}>
-                    No similar tickets recognized.
-                  </Typography>
-                ) : (
-                  <Stack spacing={1.5} mt={1}>
-                    {aiSimilarTickets.map((t) => (
-                      <Paper
-                        key={t.id}
-                        onClick={() => navigate(`/tickets/${t.id}`)}
-                        sx={{
-                          p: 1.5,
-                          cursor: 'pointer',
-                          backgroundColor: 'rgba(255,255,255,0.02)',
-                          '&:hover': {
-                            backgroundColor: 'rgba(255,255,255,0.04)',
-                            borderColor: 'secondary.main',
-                          },
-                        }}
+                      <button
+                        type="submit"
+                        disabled={!comment.trim() || submitting}
+                        className="px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-600 hover:to-emerald-600 text-white font-medium rounded-xl transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 whitespace-nowrap"
                       >
-                        <Typography variant="caption" color="secondary.main" fontWeight={700}>
-                          {t.id}
-                        </Typography>
-                        <Typography variant="body2" fontWeight={600} noWrap>
-                          {t.title}
-                        </Typography>
-                      </Paper>
-                    ))}
-                  </Stack>
+                        {submitting ? (
+                          <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        ) : (
+                          <>
+                            <PaperAirplaneIcon className="w-4 h-4" />
+                            <span>Send</span>
+                          </>
+                        )}
+                      </button>
+                    </form>
+                  </>
                 )}
-              </Box>
-            </Paper>
-          </Stack>
-        </Grid>
-      </Grid>
 
-      {/* Confirmation Dialog */}
-      <ConfirmationDialog
-        open={confirmOpen}
-        title="Confirm Updates"
-        message="Are you sure you want to save these changes? Timeline logs will be updated with your action."
-        confirmLabel="Save Changes"
-        cancelLabel="Discard"
-        onConfirm={executeSaveChanges}
-        onCancel={() => setConfirmOpen(false)}
-        severity="primary"
-      />
-    </Box>
+                {/* Activity Tab */}
+                {activeTab === 'activity' && (
+                  <div className="space-y-2 max-h-[400px] overflow-y-auto">
+                    {activities.length === 0 ? (
+                      <div className="text-center py-8">
+                        <ClockIcon className="w-12 h-12 text-white/20 mx-auto mb-3" />
+                        <p className="text-white/40 text-sm">No activity yet</p>
+                      </div>
+                    ) : (
+                      activities.map((activity, index) => (
+                        <HistoryItem key={index} history={activity} />
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column - Sidebar */}
+          <div className="lg:col-span-1 space-y-4">
+            {/* Ticket Information */}
+            <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-6">
+              <h3 className="text-sm font-semibold text-white/60 mb-4">Ticket Information</h3>
+              <div className="space-y-3">
+                <div className="flex items-start gap-3">
+                  <ClockIcon className="w-4 h-4 text-white/30 mt-0.5" />
+                  <div>
+                    <p className="text-xs text-white/30">Last Updated</p>
+                    <p className="text-sm text-white/70">
+                      {new Date(ticket.updatedDate).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <UserIcon className="w-4 h-4 text-white/30 mt-0.5" />
+                  <div>
+                    <p className="text-xs text-white/30">Status</p>
+                    <StatusBadge status={ticket.status} />
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <TagIcon className="w-4 h-4 text-white/30 mt-0.5" />
+                  <div>
+                    <p className="text-xs text-white/30">Priority</p>
+                    <PriorityBadge priority={ticket.priority} />
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <UserCircleIcon className="w-4 h-4 text-white/30 mt-0.5" />
+                  <div>
+                    <p className="text-xs text-white/30">Created By</p>
+                    <p className="text-sm text-white/70">{ticket.createdBy?.name || 'Unknown'}</p>
+                  </div>
+                </div>
+                {ticket.assignedTo && (
+                  <div className="flex items-start gap-3">
+                    <UserIcon className="w-4 h-4 text-white/30 mt-0.5" />
+                    <div>
+                      <p className="text-xs text-white/30">Assigned To</p>
+                      <p className="text-sm text-white/70">{ticket.assignedTo?.name || 'Unassigned'}</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Quick Actions */}
+            <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-6">
+              <h3 className="text-sm font-semibold text-white/60 mb-4">Quick Actions</h3>
+              <div className="space-y-2">
+                <button
+                  onClick={() => window.print()}
+                  className="w-full px-4 py-2.5 bg-white/5 hover:bg-white/10 rounded-xl text-white/60 hover:text-white transition-colors text-sm text-left flex items-center gap-2"
+                >
+                  <DocumentTextIcon className="w-4 h-4" />
+                  Print Ticket
+                </button>
+                <button
+                  onClick={() => navigate('/tickets/create')}
+                  className="w-full px-4 py-2.5 bg-white/5 hover:bg-white/10 rounded-xl text-white/60 hover:text-white transition-colors text-sm text-left flex items-center gap-2"
+                >
+                  <PlusCircleIcon className="w-4 h-4" />
+                  Create New Ticket
+                </button>
+              </div>
+            </div>
+
+            {/* Status Timeline */}
+            <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-6">
+              <h3 className="text-sm font-semibold text-white/60 mb-4">Status Timeline</h3>
+              <div className="space-y-3">
+                {ticket.history?.filter(h => h.event.includes('Status')).map((status, index) => (
+                  <div key={index} className="flex items-start gap-3">
+                    <div className="relative">
+                      <div className={`w-3 h-3 rounded-full mt-1.5 ${
+                        status.event.includes('Resolved') || status.event.includes('Closed')
+                          ? 'bg-emerald-500'
+                          : 'bg-cyan-500'
+                      }`} />
+                      {index < ticket.history.filter(h => h.event.includes('Status')).length - 1 && (
+                        <div className="absolute top-5 left-1.5 w-0.5 h-full bg-white/10" />
+                      )}
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-sm text-white/70">{status.event}</p>
+                      <p className="text-xs text-white/30">
+                        {new Date(status.date).toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 };
 
