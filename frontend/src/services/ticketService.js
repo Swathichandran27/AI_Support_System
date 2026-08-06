@@ -219,6 +219,20 @@ export const ticketService = {
     }
   },
 
+  checkSimilar: async (ticketData) => {
+    if (isMockEnabled()) {
+      await mockDelay(600);
+      // Return empty array for mock for now
+      return [];
+    } else {
+      const response = await apiClient.post('/api/tickets/check-similar', {
+        title: ticketData.title,
+        description: ticketData.description,
+      });
+      return response.data;
+    }
+  },
+
   getAll: async (filters = {}) => {
     if (isMockEnabled()) {
       await mockDelay(600);
@@ -459,6 +473,25 @@ export const ticketService = {
       const response = await apiClient.put(`/api/tickets/${id}/resolution`, resolutionNotes, {
         headers: { 'Content-Type': 'text/plain' }
       });
+      return response.data;
+    }
+  },
+
+  delete: async (id) => {
+    if (isMockEnabled()) {
+      await mockDelay(500);
+      let tickets = JSON.parse(localStorage.getItem('mock_tickets') || '[]');
+      const ticketIndex = tickets.findIndex((t) => t.id === id);
+
+      if (ticketIndex === -1) {
+        throw { message: 'Ticket not found', status: 404 };
+      }
+
+      tickets.splice(ticketIndex, 1);
+      localStorage.setItem('mock_tickets', JSON.stringify(tickets));
+      return { success: true };
+    } else {
+      const response = await apiClient.delete(`/api/tickets/${id}`);
       return response.data;
     }
   },

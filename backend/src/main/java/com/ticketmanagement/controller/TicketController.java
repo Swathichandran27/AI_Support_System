@@ -22,6 +22,15 @@ import org.springframework.web.bind.annotation.*;
 public class TicketController {
 
     private final TicketService ticketService;
+    private final com.ticketmanagement.service.KnowledgeAgentService knowledgeAgentService;
+
+    @PostMapping("/check-similar")
+    @Operation(summary = "Check for similar issues in the knowledge base before creating a ticket")
+    public ResponseEntity<java.util.List<com.ticketmanagement.dto.SimilarIssueResponse>> checkSimilar(
+            @Valid @RequestBody com.ticketmanagement.dto.KnowledgeSearchRequest request) {
+        String query = request.getTitle() + " " + request.getDescription();
+        return ResponseEntity.ok(knowledgeAgentService.findSimilarIssues(query));
+    }
 
     @PostMapping
     @Operation(summary = "Create a new ticket")
@@ -66,5 +75,12 @@ public class TicketController {
     @PreAuthorize("hasRole('SUPPORT')")
     public ResponseEntity<TicketDto> addResolutionNotes(@PathVariable Long id, @RequestBody String notes) {
         return ResponseEntity.ok(ticketService.addResolutionNotes(id, notes));
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Delete a ticket")
+    public ResponseEntity<Void> deleteTicket(@PathVariable Long id) {
+        ticketService.deleteTicket(id);
+        return ResponseEntity.noContent().build();
     }
 }

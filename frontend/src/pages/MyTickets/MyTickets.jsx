@@ -8,6 +8,7 @@ import {
   ChevronDownIcon,
   ArrowPathIcon,
   DocumentArrowDownIcon,
+  TrashIcon,
 } from '@heroicons/react/24/outline';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
@@ -141,6 +142,23 @@ const MyTickets = () => {
     }
 
     return filtered;
+  };
+
+  const handleDeleteTicket = async (e, id) => {
+    e.stopPropagation(); // Prevent row click navigation
+    if (!window.confirm(`Are you sure you want to delete ticket #${id}?`)) {
+      return;
+    }
+    
+    try {
+      setLoading(true);
+      await ticketService.delete(id);
+      showNotification(`Ticket #${id} deleted successfully`, 'success');
+      await fetchTickets(); // Refresh list
+    } catch (err) {
+      showNotification(err.message || 'Failed to delete ticket', 'error');
+      setLoading(false);
+    }
   };
 
   const displayedTickets = getDisplayedTickets();
@@ -343,6 +361,7 @@ const MyTickets = () => {
                     <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider hidden md:table-cell">Priority</th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider">Status</th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider hidden lg:table-cell">Created</th>
+                    <th className="px-4 py-3 text-right text-xs font-medium text-white/40 uppercase tracking-wider">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
@@ -369,6 +388,15 @@ const MyTickets = () => {
                       </td>
                       <td className="px-4 py-3 text-sm text-white/40 hidden lg:table-cell">
                         {ticket.createdDate ? new Date(ticket.createdDate).toLocaleDateString() : 'N/A'}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          onClick={(e) => handleDeleteTicket(e, ticket.id)}
+                          className="p-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 rounded-lg transition-colors border border-transparent hover:border-red-500/30"
+                          title="Delete Ticket"
+                        >
+                          <TrashIcon className="w-4 h-4" />
+                        </button>
                       </td>
                     </tr>
                   ))}

@@ -32,6 +32,11 @@ __pycache__/
 *.sqlite3
 venv/
 
+# AI model cache
+ai-service/.cache/
+ai-service/.hf_cache/
+**/.cache/huggingface/
+
 # Test / coverage output
 coverage/
 

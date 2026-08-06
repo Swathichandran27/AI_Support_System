@@ -17,6 +17,7 @@ import {
   MagnifyingGlassIcon,
   FunnelIcon,
   ChevronDownIcon,
+  TrashIcon,
 } from '@heroicons/react/24/outline';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
@@ -118,7 +119,7 @@ const QuickActionCard = ({ icon: Icon, title, description, onClick, color }) => 
 };
 
 // Ticket Row Component
-const TicketRow = ({ ticket, onClick }) => {
+const TicketRow = ({ ticket, onClick, onDelete }) => {
   return (
     <tr
       onClick={() => onClick(ticket.id)}
@@ -141,6 +142,18 @@ const TicketRow = ({ ticket, onClick }) => {
       </td>
       <td className="px-4 py-3">
         <StatusBadge status={ticket.status} />
+      </td>
+      <td className="px-4 py-3 text-right">
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            if (onDelete) onDelete(ticket.id);
+          }}
+          className="p-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 rounded-lg transition-colors border border-transparent hover:border-red-500/30"
+          title="Delete Ticket"
+        >
+          <TrashIcon className="w-4 h-4" />
+        </button>
       </td>
     </tr>
   );
@@ -231,6 +244,21 @@ const SupportDashboard = () => {
 
   const handleViewAllTickets = () => {
     navigate('/tickets/my');
+  };
+
+  const handleDeleteTicket = async (ticketId) => {
+    if (!window.confirm(`Are you sure you want to delete ticket #${ticketId}?`)) {
+      return;
+    }
+    try {
+      setLoading(true);
+      await ticketService.delete(ticketId);
+      showNotification(`Ticket #${ticketId} deleted successfully`, 'success');
+      await fetchDashboardData(); // Refresh list
+    } catch (err) {
+      showNotification(err.message || 'Failed to delete ticket', 'error');
+      setLoading(false);
+    }
   };
 
   if (loading) {
@@ -448,6 +476,7 @@ const SupportDashboard = () => {
                   <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider hidden lg:table-cell">Category</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider hidden sm:table-cell">Priority</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider">Status</th>
+                  <th className="px-4 py-3 text-right text-xs font-medium text-white/40 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -456,6 +485,7 @@ const SupportDashboard = () => {
                     key={ticket.id}
                     ticket={ticket}
                     onClick={handleTicketClick}
+                    onDelete={handleDeleteTicket}
                   />
                 ))}
               </tbody>

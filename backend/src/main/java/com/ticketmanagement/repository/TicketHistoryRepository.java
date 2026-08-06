@@ -10,4 +10,5 @@ import java.util.List;
 @Repository
 public interface TicketHistoryRepository extends JpaRepository<TicketHistory, Long> {
     List<TicketHistory> findByTicketOrderByTimestampDesc(Ticket ticket);
+    void deleteByTicket(Ticket ticket);
 }

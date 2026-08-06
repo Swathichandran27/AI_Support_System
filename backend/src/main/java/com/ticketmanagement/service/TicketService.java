@@ -8,10 +8,18 @@ import org.springframework.data.domain.Pageable;
 
 public interface TicketService {
     TicketDto createTicket(TicketCreateRequest request);
+
     Page<TicketDto> getAllTickets(Pageable pageable);
+
     Page<TicketDto> getMyTickets(Pageable pageable);
+
     TicketDto getTicketById(Long id);
+
     TicketDto assignTicket(Long id, Long assignedToId);
+
     TicketDto updateTicketStatus(Long id, Status status);
+
     TicketDto addResolutionNotes(Long id, String notes);
+
+    void deleteTicket(Long id);
 }
