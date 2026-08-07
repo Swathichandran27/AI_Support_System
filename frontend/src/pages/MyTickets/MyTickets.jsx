@@ -16,15 +16,16 @@ import { ticketService } from '../../services/ticketService';
 
 // Status Badge Component
 const StatusBadge = ({ status }) => {
+  const s = (status || '').toLowerCase().replace(/_/g, '').replace(/\s+/g, '');
   const statusConfig = {
     open: { color: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20', label: 'Open' },
     assigned: { color: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20', label: 'Assigned' },
-    inProgress: { color: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20', label: 'In Progress' },
+    inprogress: { color: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20', label: 'In Progress' },
     resolved: { color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20', label: 'Resolved' },
     closed: { color: 'bg-gray-500/10 text-gray-400 border-gray-500/20', label: 'Closed' },
   };
 
-  const config = statusConfig[status] || statusConfig.open;
+  const config = statusConfig[s] || statusConfig.open;
   return (
     <span className={`px-3 py-1 rounded-full text-xs font-medium border ${config.color}`}>
       {config.label}
@@ -34,6 +35,7 @@ const StatusBadge = ({ status }) => {
 
 // Priority Badge Component
 const PriorityBadge = ({ priority }) => {
+  const p = (priority || '').toLowerCase();
   const priorityConfig = {
     low: { color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20', label: 'Low' },
     medium: { color: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20', label: 'Medium' },
@@ -41,7 +43,7 @@ const PriorityBadge = ({ priority }) => {
     critical: { color: 'bg-red-500/10 text-red-400 border-red-500/20', label: 'Critical' },
   };
 
-  const config = priorityConfig[priority] || priorityConfig.low;
+  const config = priorityConfig[p] || priorityConfig.medium;
   return (
     <span className={`px-3 py-1 rounded-full text-xs font-medium border ${config.color}`}>
       {config.label}
@@ -97,6 +99,7 @@ const MyTickets = () => {
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterPriority, setFilterPriority] = useState('all');
   const [showFilters, setShowFilters] = useState(false);
+  const [expandedMasters, setExpandedMasters] = useState({});
 
   const CATEGORIES = ['Hardware', 'Software', 'Network', 'Security', 'Other'];
   const STATUSES = ['open', 'assigned', 'inProgress', 'resolved', 'closed'];
@@ -360,46 +363,153 @@ const MyTickets = () => {
                     <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider hidden sm:table-cell">Category</th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider hidden md:table-cell">Priority</th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider">Status</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider hidden lg:table-cell">Created</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider hidden lg:table-cell">SLA Target</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-white/40 uppercase tracking-wider hidden xl:table-cell">AI Conf / Review</th>
                     <th className="px-4 py-3 text-right text-xs font-medium text-white/40 uppercase tracking-wider">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
-                  {displayedTickets.map((ticket) => (
-                    <tr
-                      key={ticket.id}
-                      onClick={() => navigate(`/tickets/${ticket.id}`)}
-                      className="hover:bg-white/5 transition-colors cursor-pointer"
-                    >
-                      <td className="px-4 py-3 text-sm text-cyan-400 font-mono font-medium">
-                        #{ticket.id}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-white/80 font-medium max-w-[150px] truncate">
-                        {ticket.title}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-white/50 hidden sm:table-cell">
-                        {ticket.category}
-                      </td>
-                      <td className="px-4 py-3 hidden md:table-cell">
-                        <PriorityBadge priority={ticket.priority} />
-                      </td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={ticket.status} />
-                      </td>
-                      <td className="px-4 py-3 text-sm text-white/40 hidden lg:table-cell">
-                        {ticket.createdDate ? new Date(ticket.createdDate).toLocaleDateString() : 'N/A'}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          onClick={(e) => handleDeleteTicket(e, ticket.id)}
-                          className="p-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 rounded-lg transition-colors border border-transparent hover:border-red-500/30"
-                          title="Delete Ticket"
+                  {displayedTickets.map((ticket) => {
+                    const isMaster = ticket.isMasterIncident || (ticket.affectedUsersCount && ticket.affectedUsersCount > 1);
+                    const childDuplicates = displayedTickets.filter(t => t.isDuplicate && t.duplicateOfTicketId === ticket.id);
+                    const isExpanded = expandedMasters[ticket.id];
+                    const isOverdue = ticket.slaDueAt && new Date(ticket.slaDueAt) < new Date() && ticket.status?.toLowerCase() !== 'resolved' && ticket.status?.toLowerCase() !== 'closed';
+
+                    return (
+                      <React.Fragment key={ticket.id}>
+                        <tr
+                          onClick={() => navigate(`/tickets/${ticket.id}`)}
+                          className={`hover:bg-white/5 transition-colors cursor-pointer ${isMaster ? 'bg-amber-500/5' : ''}`}
                         >
-                          <TrashIcon className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                          <td className="px-4 py-3 text-sm text-cyan-400 font-mono font-medium flex items-center gap-2">
+                            {childDuplicates.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setExpandedMasters(prev => ({ ...prev, [ticket.id]: !prev[ticket.id] }));
+                                }}
+                                className="text-white/60 hover:text-white p-0.5 rounded"
+                              >
+                                {isExpanded ? '▼' : '▶'}
+                              </button>
+                            )}
+                            #{ticket.id}
+                          </td>
+                          <td className="px-4 py-3 text-sm text-white/80 font-medium max-w-[240px]">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="truncate font-semibold">{ticket.title}</span>
+                              {isMaster && (
+                                <span className="bg-red-500/20 text-red-300 text-[11px] px-2 py-0.5 rounded-full font-bold border border-red-500/30">
+                                  🔥 Master ({ticket.affectedUsersCount || (childDuplicates.length + 1)} affected)
+                                </span>
+                              )}
+                              {isOverdue && (
+                                <span className="bg-red-600/30 text-red-300 border border-red-500/50 text-[10px] px-2 py-0.5 rounded-full font-extrabold animate-pulse">
+                                  ⏰ OVERDUE
+                                </span>
+                              )}
+                            </div>
+                            {ticket.isDuplicate && (
+                              <div className="text-xs text-amber-400 mt-1 flex flex-col gap-0.5">
+                                <span className="font-semibold">⚠️ Duplicate of #{ticket.duplicateOfTicketId}</span>
+                                {ticket.duplicateReasoning && (
+                                  <span className="text-[11px] text-amber-300/80 italic font-normal">{ticket.duplicateReasoning}</span>
+                                )}
+                              </div>
+                            )}
+                            {!ticket.isDuplicate && ticket.possibleDuplicateOfTicketId && (
+                              <div className="text-xs text-yellow-400 mt-1 flex flex-col gap-0.5">
+                                <span className="font-semibold">🔍 Possible Dup of #{ticket.possibleDuplicateOfTicketId}</span>
+                                {ticket.duplicateReasoning && (
+                                  <span className="text-[11px] text-yellow-300/80 italic font-normal">{ticket.duplicateReasoning}</span>
+                                )}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-sm text-white/50 hidden sm:table-cell">
+                            {ticket.category}
+                          </td>
+                          <td className="px-4 py-3 hidden md:table-cell">
+                            <PriorityBadge priority={ticket.priority} />
+                          </td>
+                          <td className="px-4 py-3">
+                            <StatusBadge status={ticket.status} />
+                          </td>
+                          <td className="px-4 py-3 text-xs hidden lg:table-cell">
+                            {ticket.slaDueAt ? (
+                              <div className="flex flex-col">
+                                <span className={isOverdue ? 'text-red-400 font-bold' : 'text-cyan-300'}>
+                                  {new Date(ticket.slaDueAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                </span>
+                                {isOverdue ? (
+                                  <span className="text-[10px] text-red-400 font-extrabold uppercase">⏰ Overdue</span>
+                                ) : (
+                                  <span className="text-[10px] text-white/30 uppercase">SLA Target</span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-white/30">N/A</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-xs hidden xl:table-cell">
+                            <div className="flex flex-col gap-1 items-start">
+                              {ticket.classificationConfidence !== null && ticket.classificationConfidence !== undefined ? (
+                                <span className="text-emerald-400 font-mono text-[11px]">
+                                  🧠 {(ticket.classificationConfidence * 100).toFixed(0)}% Conf
+                                </span>
+                              ) : (
+                                <span className="text-white/30 text-[11px]">AI Analyzed</span>
+                              )}
+                              {ticket.needsHumanReview && (
+                                <span className="bg-orange-500/20 text-orange-300 border border-orange-500/30 text-[10px] px-2 py-0.5 rounded font-bold">
+                                  🔍 Review Needed
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              onClick={(e) => handleDeleteTicket(e, ticket.id)}
+                              className="p-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 rounded-lg transition-colors border border-transparent hover:border-red-500/30"
+                              title="Delete Ticket"
+                            >
+                              <TrashIcon className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+
+                        {/* Collapsible Linked Duplicate Rows */}
+                        {isExpanded && childDuplicates.map(child => (
+                          <tr
+                            key={`child-${child.id}`}
+                            onClick={() => navigate(`/tickets/${child.id}`)}
+                            className="bg-white/[0.02] hover:bg-white/5 transition-colors cursor-pointer text-xs"
+                          >
+                            <td className="pl-10 pr-4 py-2 text-cyan-300/70 font-mono">
+                              └─ #{child.id}
+                            </td>
+                            <td className="px-4 py-2 text-white/60">
+                              <span className="font-medium">{child.title}</span>
+                              <span className="ml-2 text-amber-400/80">(Linked Duplicate)</span>
+                            </td>
+                            <td className="px-4 py-2 text-white/40 hidden sm:table-cell">{child.category}</td>
+                            <td className="px-4 py-2 hidden md:table-cell"><PriorityBadge priority={child.priority} /></td>
+                            <td className="px-4 py-2"><StatusBadge status={child.status} /></td>
+                            <td className="px-4 py-2 text-white/40 hidden lg:table-cell">{child.createdAt ? new Date(child.createdAt).toLocaleDateString() : 'N/A'}</td>
+                            <td className="px-4 py-2 text-right">
+                              <button
+                                onClick={(e) => handleDeleteTicket(e, child.id)}
+                                className="p-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded transition-colors"
+                              >
+                                <TrashIcon className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </React.Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -29,6 +29,30 @@ public class Ticket {
     @Column(nullable = false)
     private Category category;
 
+    private String subcategory;
+
+    private Boolean isDuplicate;
+
+    private Long duplicateOfTicketId;
+
+    private Long possibleDuplicateOfTicketId;
+
+    @Column(columnDefinition = "TEXT")
+    private String duplicateReasoning;
+
+    @Builder.Default
+    private Boolean needsHumanReview = false;
+
+    @Builder.Default
+    private Boolean isMasterIncident = false;
+
+    @Builder.Default
+    private Integer affectedUsersCount = 1;
+
+    private LocalDateTime slaDueAt;
+
+    private Double classificationConfidence;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Priority priority;

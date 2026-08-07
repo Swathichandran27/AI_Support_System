@@ -20,15 +20,16 @@ import { ticketService } from '../../services/ticketService';
 
 // Status Badge Component
 const StatusBadge = ({ status }) => {
+  const s = (status || '').toLowerCase().replace(/_/g, '').replace(/\s+/g, '');
   const statusConfig = {
-    Open: { color: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20', label: 'Open' },
-    Assigned: { color: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20', label: 'Assigned' },
-    'In Progress': { color: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20', label: 'In Progress' },
-    Resolved: { color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20', label: 'Resolved' },
-    Closed: { color: 'bg-gray-500/10 text-gray-400 border-gray-500/20', label: 'Closed' },
+    open: { color: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20', label: 'Open' },
+    assigned: { color: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20', label: 'Assigned' },
+    inprogress: { color: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20', label: 'In Progress' },
+    resolved: { color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20', label: 'Resolved' },
+    closed: { color: 'bg-gray-500/10 text-gray-400 border-gray-500/20', label: 'Closed' },
   };
 
-  const config = statusConfig[status] || statusConfig.Open;
+  const config = statusConfig[s] || statusConfig.open;
   return (
     <span className={`px-3 py-1 rounded-full text-xs font-medium border ${config.color}`}>
       {config.label}
@@ -38,14 +39,15 @@ const StatusBadge = ({ status }) => {
 
 // Priority Badge Component
 const PriorityBadge = ({ priority }) => {
+  const p = (priority || '').toLowerCase();
   const priorityConfig = {
-    Low: { color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20', label: 'Low' },
-    Medium: { color: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20', label: 'Medium' },
-    High: { color: 'bg-orange-500/10 text-orange-400 border-orange-500/20', label: 'High' },
-    Critical: { color: 'bg-red-500/10 text-red-400 border-red-500/20', label: 'Critical' },
+    low: { color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20', label: 'Low' },
+    medium: { color: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20', label: 'Medium' },
+    high: { color: 'bg-orange-500/10 text-orange-400 border-orange-500/20', label: 'High' },
+    critical: { color: 'bg-red-500/10 text-red-400 border-red-500/20', label: 'Critical' },
   };
 
-  const config = priorityConfig[priority] || priorityConfig.Medium;
+  const config = priorityConfig[p] || priorityConfig.medium;
   return (
     <span className={`px-3 py-1 rounded-full text-xs font-medium border ${config.color}`}>
       {config.label}
@@ -241,6 +243,27 @@ const TicketDetails = () => {
           <div className="lg:col-span-2 space-y-6">
             {/* Description Card */}
             <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-6">
+              {ticket.needsHumanReview && (
+                <div className="mb-4 p-3 rounded-xl bg-orange-500/10 border border-orange-500/30 text-orange-300 flex items-center justify-between text-xs font-semibold">
+                  <span className="flex items-center gap-2">
+                    <span>🔍 Flagged for Human Review</span>
+                    {ticket.classificationConfidence !== null && ticket.classificationConfidence !== undefined && (
+                      <span className="opacity-80">(Low Confidence: {(ticket.classificationConfidence * 100).toFixed(0)}%)</span>
+                    )}
+                  </span>
+                  <span className="bg-orange-500/20 px-2 py-0.5 rounded text-[11px] font-bold">Needs Review</span>
+                </div>
+              )}
+              {ticket.duplicateReasoning && (
+                <div className="mb-5 p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300">
+                  <div className="flex items-center gap-2 font-semibold text-sm">
+                    <span>⚠️ AI Duplicate Reasoning</span>
+                    {ticket.isDuplicate && <span className="text-xs bg-amber-500/20 px-2 py-0.5 rounded text-amber-200">Linked to #{ticket.duplicateOfTicketId}</span>}
+                    {!ticket.isDuplicate && ticket.possibleDuplicateOfTicketId && <span className="text-xs bg-yellow-500/20 px-2 py-0.5 rounded text-yellow-200">Possible Dup of #{ticket.possibleDuplicateOfTicketId}</span>}
+                  </div>
+                  <p className="text-xs mt-1.5 text-amber-200/90 italic font-normal leading-relaxed">{ticket.duplicateReasoning}</p>
+                </div>
+              )}
               <h2 className="text-lg font-semibold text-white mb-3">Description</h2>
               <p className="text-white/70 leading-relaxed">{ticket.description}</p>
 
@@ -253,12 +276,18 @@ const TicketDetails = () => {
                 <div>
                   <p className="text-xs text-white/30">Created</p>
                   <p className="text-sm text-white/70 mt-1">
-                    {new Date(ticket.createdDate).toLocaleDateString()}
+                    {(ticket.createdAt || ticket.createdDate) ? new Date(ticket.createdAt || ticket.createdDate).toLocaleDateString() : 'N/A'}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-white/30">Created By</p>
                   <p className="text-sm text-white/70 mt-1">{ticket.createdBy?.name || 'Unknown'}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-white/30">SLA Target Due</p>
+                  <p className={`text-sm mt-1 font-semibold ${ticket.slaDueAt && new Date(ticket.slaDueAt) < new Date() && ticket.status?.toLowerCase() !== 'resolved' && ticket.status?.toLowerCase() !== 'closed' ? 'text-red-400 font-bold' : 'text-cyan-300'}`}>
+                    {ticket.slaDueAt ? new Date(ticket.slaDueAt).toLocaleString() : 'N/A'}
+                  </p>
                 </div>
                 {ticket.assignedTo && (
                   <div>
@@ -409,7 +438,7 @@ const TicketDetails = () => {
                   <div>
                     <p className="text-xs text-white/30">Last Updated</p>
                     <p className="text-sm text-white/70">
-                      {new Date(ticket.updatedDate).toLocaleString()}
+                      {(ticket.updatedAt || ticket.updatedDate) ? new Date(ticket.updatedAt || ticket.updatedDate).toLocaleString() : 'N/A'}
                     </p>
                   </div>
                 </div>

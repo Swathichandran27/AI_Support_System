@@ -14,6 +14,11 @@ public class NoOpAIAssistanceServiceImpl implements AIAssistanceService {
     }
 
     @Override
+    public void indexTicket(Ticket ticket) {
+        // No-op
+    }
+
+    @Override
     public String suggestResolution(Ticket ticket) {
         // AI Integration Hook: In the future, this method will call an AI model
         // to provide a resolution suggestion.

@@ -4,3 +4,5 @@ sentence-transformers
 chromadb
 torch
 pydantic
+google-genai
+python-dotenv

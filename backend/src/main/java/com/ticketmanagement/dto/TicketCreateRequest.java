@@ -18,10 +18,8 @@ public class TicketCreateRequest {
     @NotBlank(message = "Description is required")
     private String description;
 
-    @NotNull(message = "Category is required")
     private Category category;
 
-    @NotNull(message = "Priority is required")
     private Priority priority;
 
     private String attachmentUrl;

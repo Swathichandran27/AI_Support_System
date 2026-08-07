@@ -2,6 +2,8 @@ package com.ticketmanagement.service.impl;
 
 import com.ticketmanagement.dto.TicketCreateRequest;
 import com.ticketmanagement.dto.TicketDto;
+import com.ticketmanagement.entity.Category;
+import com.ticketmanagement.entity.Priority;
 import com.ticketmanagement.entity.Status;
 import com.ticketmanagement.entity.Ticket;
 import com.ticketmanagement.entity.TicketHistory;
@@ -14,6 +16,7 @@ import com.ticketmanagement.repository.UserRepository;
 import com.ticketmanagement.service.AIAssistanceService;
 import com.ticketmanagement.service.TicketService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -21,6 +24,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TicketServiceImpl implements TicketService {
@@ -45,20 +51,111 @@ public class TicketServiceImpl implements TicketService {
         Ticket ticket = Ticket.builder()
                 .title(request.getTitle())
                 .description(request.getDescription())
-                .category(request.getCategory())
-                .priority(request.getPriority())
+                .category(request.getCategory() != null ? request.getCategory() : Category.OTHER)
+                .priority(request.getPriority() != null ? request.getPriority() : Priority.MEDIUM)
                 .status(Status.OPEN)
                 .createdBy(currentUser)
                 .attachmentUrl(request.getAttachmentUrl())
                 .build();
 
-        // Hook for future AI processing (e.g., auto-categorization)
+        // Agent 2 Analysis: AI auto-classification, priority prediction, & duplicate
+        // detection
         aiAssistanceService.predictCategoryAndPriority(ticket);
 
+        // SLA Auto-calculation based on priority
+        ticket.setSlaDueAt(calculateSlaDueAt(LocalDateTime.now(), ticket.getPriority()));
+
         ticket = ticketRepository.save(ticket);
-        logHistory(ticket, "Ticket Created", currentUser);
+        aiAssistanceService.indexTicket(ticket);
+
+        // Master Incident Escalation logic
+        if (Boolean.TRUE.equals(ticket.getIsDuplicate()) && ticket.getDuplicateOfTicketId() != null) {
+            Long masterId = ticket.getDuplicateOfTicketId();
+            ticketRepository.findById(masterId).ifPresent(masterTicket -> {
+                int newCount = (masterTicket.getAffectedUsersCount() != null ? masterTicket.getAffectedUsersCount() : 1)
+                        + 1;
+                masterTicket.setAffectedUsersCount(newCount);
+
+                long duplicateCount = ticketRepository.countByDuplicateOfTicketId(masterId);
+
+                // PRECEDENCE RULE: Ticket must NOT be pending human review, a possible duplicate, or an auto-duplicate
+                boolean isEligibleForMaster = !Boolean.TRUE.equals(masterTicket.getNeedsHumanReview())
+                        && masterTicket.getPossibleDuplicateOfTicketId() == null
+                        && !Boolean.TRUE.equals(masterTicket.getIsDuplicate());
+
+                if (duplicateCount >= 3 && !Boolean.TRUE.equals(masterTicket.getIsMasterIncident()) && isEligibleForMaster) {
+                    masterTicket.setIsMasterIncident(true);
+                    Priority oldPriority = masterTicket.getPriority();
+                    Priority newPriority = bumpPriority(oldPriority);
+                    masterTicket.setPriority(newPriority);
+
+                    // Recalculate SLA due time for master ticket upon priority escalation
+                    LocalDateTime baseTime = masterTicket.getCreatedAt() != null ? masterTicket.getCreatedAt()
+                            : LocalDateTime.now();
+                    masterTicket.setSlaDueAt(calculateSlaDueAt(baseTime, newPriority));
+
+                    logHistory(masterTicket,
+                            "Escalated to Master Incident (" + duplicateCount
+                                    + " duplicates reported). Priority bumped from " + oldPriority + " to "
+                                    + newPriority + ". SLA recalculated.",
+                            currentUser);
+                }
+                ticketRepository.save(masterTicket);
+            });
+        }
+
+        String historyMessage;
+        if (Boolean.TRUE.equals(ticket.getIsDuplicate())) {
+            historyMessage = "Ticket Created (AI Auto-linked as Duplicate of Ticket #" + ticket.getDuplicateOfTicketId()
+                    + ")";
+        } else if (ticket.getPossibleDuplicateOfTicketId() != null) {
+            historyMessage = "Ticket Created (Flagged for Human Review: Possible Duplicate of Ticket #"
+                    + ticket.getPossibleDuplicateOfTicketId() + ")";
+        } else if (Boolean.TRUE.equals(ticket.getNeedsHumanReview())) {
+            historyMessage = "Ticket Created (Flagged for Human Review)";
+        } else {
+            historyMessage = "Ticket Created (Analyzed by Agent 2)";
+        }
+
+        logHistory(ticket, historyMessage, currentUser);
 
         return dtoMapper.toTicketDto(ticket);
+    }
+
+    private Priority bumpPriority(Priority priority) {
+        if (priority == null)
+            return Priority.MEDIUM;
+        switch (priority) {
+            case LOW:
+                return Priority.MEDIUM;
+            case MEDIUM:
+                return Priority.HIGH;
+            case HIGH:
+                return Priority.CRITICAL;
+            case CRITICAL:
+                return Priority.CRITICAL;
+            default:
+                return Priority.HIGH;
+        }
+    }
+
+    private LocalDateTime calculateSlaDueAt(LocalDateTime baseTime, Priority priority) {
+        if (baseTime == null)
+            baseTime = LocalDateTime.now();
+        if (priority == null)
+            priority = Priority.MEDIUM;
+        switch (priority) {
+            case CRITICAL:
+                return baseTime.plusHours(2);
+            case HIGH:
+                return baseTime.plusHours(8);
+            case MEDIUM:
+                return baseTime.plusHours(24);
+            case LOW:
+                return baseTime.plusHours(72);
+            default:
+                return baseTime.plusHours(24);
+        }
     }
 
     @Override
@@ -113,6 +210,12 @@ public class TicketServiceImpl implements TicketService {
         ticket = ticketRepository.save(ticket);
         logHistory(ticket, "Status updated to " + status.name(), getAuthenticatedUser());
 
+        if (status == Status.RESOLVED) {
+            resolveLinkedDuplicates(ticket,
+                    ticket.getResolutionNotes() != null ? ticket.getResolutionNotes() : "Resolved",
+                    getAuthenticatedUser());
+        }
+
         return dtoMapper.toTicketDto(ticket);
     }
 
@@ -127,7 +230,25 @@ public class TicketServiceImpl implements TicketService {
         ticket = ticketRepository.save(ticket);
         logHistory(ticket, "Resolution notes added and marked as RESOLVED", getAuthenticatedUser());
 
+        resolveLinkedDuplicates(ticket, notes, getAuthenticatedUser());
+
         return dtoMapper.toTicketDto(ticket);
+    }
+
+    private void resolveLinkedDuplicates(Ticket masterTicket, String notes, User actor) {
+        java.util.List<Ticket> duplicates = ticketRepository.findByDuplicateOfTicketId(masterTicket.getId());
+        for (Ticket dup : duplicates) {
+            if (dup.getStatus() != Status.RESOLVED && dup.getStatus() != Status.CLOSED) {
+                dup.setStatus(Status.RESOLVED);
+                dup.setResolutionNotes("Resolved via Master Incident #" + masterTicket.getId() + ": " + notes);
+                ticketRepository.save(dup);
+                logHistory(dup, "Notification: Resolved via Master Incident #" + masterTicket.getId() + ". Resolution: "
+                        + notes, actor);
+                System.out.println("[NOTIFICATION SENT] Employee (" + dup.getCreatedBy().getEmail()
+                        + ") notified of resolution for ticket #" + dup.getId() + " via Master Ticket #"
+                        + masterTicket.getId());
+            }
+        }
     }
 
     @Override
@@ -135,16 +256,114 @@ public class TicketServiceImpl implements TicketService {
     public void deleteTicket(Long id) {
         Ticket ticket = ticketRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
-        
+
         User currentUser = getAuthenticatedUser();
         // Allow deletion if the user is the creator OR if the user is SUPPORT/ADMIN
-        if (currentUser.getRole().name().equals("EMPLOYEE") && !ticket.getCreatedBy().getId().equals(currentUser.getId())) {
+        if (currentUser.getRole().name().equals("EMPLOYEE")
+                && !ticket.getCreatedBy().getId().equals(currentUser.getId())) {
             throw new AccessDeniedException("You can only delete your own tickets");
         }
-        
+
         // Delete associated history first to avoid foreign key constraints
         ticketHistoryRepository.deleteByTicket(ticket);
         ticketRepository.delete(ticket);
+    }
+
+    @Override
+    @Transactional
+    public TicketDto resolveDuplicateReview(Long id, Boolean confirmed) {
+        Ticket ticket = ticketRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
+
+        User currentUser = getAuthenticatedUser();
+
+        if (Boolean.TRUE.equals(confirmed)) {
+            // Path A: Confirmed as a duplicate of possibleDuplicateOfTicketId
+            Long targetMasterId = ticket.getPossibleDuplicateOfTicketId();
+            if (targetMasterId == null) {
+                targetMasterId = ticket.getDuplicateOfTicketId();
+            }
+
+            ticket.setIsDuplicate(true);
+            ticket.setDuplicateOfTicketId(targetMasterId);
+            ticket.setPossibleDuplicateOfTicketId(null);
+            ticket.setNeedsHumanReview(false);
+            // Revoke master incident status if it was erroneously set
+            ticket.setIsMasterIncident(false);
+
+            ticket = ticketRepository.save(ticket);
+            logHistory(ticket, "Duplicate Review Resolved: Confirmed as duplicate of Ticket #" + targetMasterId, currentUser);
+
+            // Re-evaluate master escalation eligibility on target master ticket
+            if (targetMasterId != null) {
+                final Long finalMasterId = targetMasterId;
+                ticketRepository.findById(finalMasterId).ifPresent(targetMaster -> {
+                    int newCount = (targetMaster.getAffectedUsersCount() != null ? targetMaster.getAffectedUsersCount() : 1) + 1;
+                    targetMaster.setAffectedUsersCount(newCount);
+
+                    long dupCount = ticketRepository.countByDuplicateOfTicketId(finalMasterId);
+
+                    boolean isEligible = !Boolean.TRUE.equals(targetMaster.getNeedsHumanReview())
+                            && targetMaster.getPossibleDuplicateOfTicketId() == null
+                            && !Boolean.TRUE.equals(targetMaster.getIsDuplicate());
+
+                    if (dupCount >= 3 && !Boolean.TRUE.equals(targetMaster.getIsMasterIncident()) && isEligible) {
+                        targetMaster.setIsMasterIncident(true);
+                        Priority oldPriority = targetMaster.getPriority();
+                        Priority newPriority = bumpPriority(oldPriority);
+                        targetMaster.setPriority(newPriority);
+
+                        LocalDateTime baseTime = targetMaster.getCreatedAt() != null ? targetMaster.getCreatedAt() : LocalDateTime.now();
+                        targetMaster.setSlaDueAt(calculateSlaDueAt(baseTime, newPriority));
+
+                        logHistory(targetMaster, "Escalated to Master Incident (" + dupCount + " duplicates reported). Priority bumped from " + oldPriority + " to " + newPriority, currentUser);
+                    }
+                    ticketRepository.save(targetMaster);
+                });
+            }
+        } else {
+            // Path B: Rejected (not a duplicate, independent ticket)
+            ticket.setIsDuplicate(false);
+            ticket.setPossibleDuplicateOfTicketId(null);
+            ticket.setNeedsHumanReview(false);
+
+            ticket = ticketRepository.save(ticket);
+            logHistory(ticket, "Duplicate Review Resolved: Rejected duplicate flag. Confirmed as independent incident.", currentUser);
+
+            // Re-evaluate master escalation eligibility on ticket itself now that it is clean
+            long dupCount = ticketRepository.countByDuplicateOfTicketId(ticket.getId());
+            boolean isEligible = !Boolean.TRUE.equals(ticket.getNeedsHumanReview())
+                    && ticket.getPossibleDuplicateOfTicketId() == null
+                    && !Boolean.TRUE.equals(ticket.getIsDuplicate());
+
+            if (dupCount >= 3 && !Boolean.TRUE.equals(ticket.getIsMasterIncident()) && isEligible) {
+                ticket.setIsMasterIncident(true);
+                Priority oldPriority = ticket.getPriority();
+                Priority newPriority = bumpPriority(oldPriority);
+                ticket.setPriority(newPriority);
+
+                LocalDateTime baseTime = ticket.getCreatedAt() != null ? ticket.getCreatedAt() : LocalDateTime.now();
+                ticket.setSlaDueAt(calculateSlaDueAt(baseTime, newPriority));
+
+                logHistory(ticket, "Escalated to Master Incident (" + dupCount + " duplicates reported). Priority bumped from " + oldPriority + " to " + newPriority, currentUser);
+                ticket = ticketRepository.save(ticket);
+            }
+        }
+
+        return dtoMapper.toTicketDto(ticket);
+    }
+
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void auditContradictoryMasterTickets() {
+        java.util.List<Ticket> allTickets = ticketRepository.findAll();
+        for (Ticket t : allTickets) {
+            if (Boolean.TRUE.equals(t.getIsMasterIncident()) && (Boolean.TRUE.equals(t.getNeedsHumanReview()) || t.getPossibleDuplicateOfTicketId() != null || Boolean.TRUE.equals(t.getIsDuplicate()))) {
+                log.warn("[DATA AUDIT WARNING] Contradictory ticket state detected for Ticket #{}: isMasterIncident=true but needsHumanReview={}/possibleDup={}/isDup={}. Revoking Master status pending human review resolution.",
+                        t.getId(), t.getNeedsHumanReview(), t.getPossibleDuplicateOfTicketId(), t.getIsDuplicate());
+                t.setIsMasterIncident(false);
+                ticketRepository.save(t);
+            }
+        }
     }
 
     private void logHistory(Ticket ticket, String action, User user) {

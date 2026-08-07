@@ -219,6 +219,22 @@ export const ticketService = {
     }
   },
 
+  analyzeTicket: async (title, description) => {
+    try {
+      const response = await fetch('http://127.0.0.1:8000/analyzeTicket', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, description })
+      });
+      if (response.ok) {
+        return await response.json();
+      }
+    } catch (e) {
+      console.warn('Real-time AI analysis unreachable:', e);
+    }
+    return null;
+  },
+
   checkSimilar: async (ticketData) => {
     if (isMockEnabled()) {
       await mockDelay(600);

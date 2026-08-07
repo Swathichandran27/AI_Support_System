@@ -21,5 +21,7 @@ public interface TicketService {
 
     TicketDto addResolutionNotes(Long id, String notes);
 
+    TicketDto resolveDuplicateReview(Long id, Boolean confirmed);
+
     void deleteTicket(Long id);
 }

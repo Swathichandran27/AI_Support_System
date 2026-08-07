@@ -19,8 +19,18 @@ public class TicketDto {
     private String title;
     private String description;
     private Category category;
+    private String subcategory;
     private Priority priority;
     private Status status;
+    private Boolean isDuplicate;
+    private Long duplicateOfTicketId;
+    private Long possibleDuplicateOfTicketId;
+    private String duplicateReasoning;
+    private Boolean needsHumanReview;
+    private Boolean isMasterIncident;
+    private Integer affectedUsersCount;
+    private LocalDateTime slaDueAt;
+    private Double classificationConfidence;
     private UserDto createdBy;
     private UserDto assignedTo;
     private String resolutionNotes;

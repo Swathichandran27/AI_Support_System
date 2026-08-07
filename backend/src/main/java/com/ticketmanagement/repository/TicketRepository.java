@@ -27,4 +27,8 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     long countByPriority(Priority priority);
 
     long countByAssignedTo(User assignedTo);
+
+    long countByDuplicateOfTicketId(Long duplicateOfTicketId);
+
+    java.util.List<Ticket> findByDuplicateOfTicketId(Long duplicateOfTicketId);
 }

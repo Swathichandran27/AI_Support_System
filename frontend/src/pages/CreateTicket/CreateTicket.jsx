@@ -50,60 +50,46 @@ const CreateTicket = () => {
   const titleVal = watch('title');
   const descriptionVal = watch('description');
 
-  // Simulate local AI predictions based on typed text to demonstrate integration
+  const [aiConfidence, setAiConfidence] = useState(null);
+  const [aiAnalyzing, setAiAnalyzing] = useState(false);
+
+  // Real-time AI classification from Gemini API
   useEffect(() => {
-    if (!titleVal) {
+    if (!titleVal || titleVal.trim().length < 4) {
       setAiSuggestedCategory('');
-      setAiDuplicateAlert(false);
-      return;
-    }
-
-    const titleLower = titleVal.toLowerCase();
-    
-    // Suggest category
-    if (titleLower.includes('vpn') || titleLower.includes('cisco')) {
-      setAiSuggestedCategory('VPN');
-    } else if (titleLower.includes('printer') || titleLower.includes('hardware') || titleLower.includes('keyboard') || titleLower.includes('monitor')) {
-      setAiSuggestedCategory('Hardware');
-    } else if (titleLower.includes('password') || titleLower.includes('login') || titleLower.includes('reset') || titleLower.includes('account')) {
-      setAiSuggestedCategory('Password');
-    } else if (titleLower.includes('outlook') || titleLower.includes('email') || titleLower.includes('gmail') || titleLower.includes('mail')) {
-      setAiSuggestedCategory('Email');
-    } else if (titleLower.includes('wifi') || titleLower.includes('internet') || titleLower.includes('network') || titleLower.includes('router')) {
-      setAiSuggestedCategory('Network');
-    } else if (titleLower.includes('excel') || titleLower.includes('intellij') || titleLower.includes('license') || titleLower.includes('software')) {
-      setAiSuggestedCategory('Software');
-    } else {
-      setAiSuggestedCategory('');
-    }
-
-    // Check duplicate warnings (for demo purposes)
-    if (titleLower.includes('vpn connection fails')) {
-      setAiDuplicateAlert(true);
-    } else {
-      setAiDuplicateAlert(false);
-    }
-  }, [titleVal]);
-
-  useEffect(() => {
-    if (!descriptionVal) {
       setAiSuggestedPriority('');
+      setAiConfidence(null);
+      setAiDuplicateAlert(false);
       return;
     }
 
-    const descLower = descriptionVal.toLowerCase();
+    const timer = setTimeout(async () => {
+      setAiAnalyzing(true);
+      const result = await ticketService.analyzeTicket(titleVal, descriptionVal || '');
+      setAiAnalyzing(false);
+      if (result) {
+        const catMap = { NETWORK: 'Network', HARDWARE: 'Hardware', SOFTWARE: 'Software', EMAIL: 'Email', VPN: 'VPN', PASSWORD: 'Password', OTHER: 'Other' };
+        const priMap = { LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High', CRITICAL: 'Critical' };
 
-    // Suggest Priority
-    if (descLower.includes('immediately') || descLower.includes('critical') || descLower.includes('blocker') || descLower.includes('cannot work') || descLower.includes('production down')) {
-      setAiSuggestedPriority('Critical');
-    } else if (descLower.includes('broken') || descLower.includes('fails') || descLower.includes('high') || descLower.includes('urgent')) {
-      setAiSuggestedPriority('High');
-    } else if (descLower.includes('minor') || descLower.includes('low') || descLower.includes('whenever')) {
-      setAiSuggestedPriority('Low');
-    } else {
-      setAiSuggestedPriority('Medium');
-    }
-  }, [descriptionVal]);
+        const predictedCat = catMap[result.category] || result.category || 'Other';
+        const predictedPri = priMap[result.priority] || result.priority || 'Medium';
+
+        setAiSuggestedCategory(predictedCat);
+        setAiSuggestedPriority(predictedPri);
+        if (result.classificationConfidence) {
+          setAiConfidence(Math.round(result.classificationConfidence * 100));
+        }
+
+        if (result.isDuplicate || result.possibleDuplicateOfTicketId) {
+          setAiDuplicateAlert(true);
+        } else {
+          setAiDuplicateAlert(false);
+        }
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [titleVal, descriptionVal]);
 
   const handleFileChange = (e) => {
     const file = e.target.files[0];
@@ -138,11 +124,14 @@ const CreateTicket = () => {
   const onSubmit = async (data) => {
     setLoading(true);
     try {
+      const finalCat = data.category || aiSuggestedCategory || 'Other';
+      const finalPri = data.priority || aiSuggestedPriority || 'Medium';
+
       const ticketPayload = {
         title: data.title,
         description: data.description,
-        category: data.category,
-        priority: data.priority,
+        category: finalCat,
+        priority: finalPri,
         attachmentName: fileName || null,
       };
 
@@ -249,47 +238,39 @@ const CreateTicket = () => {
                   {/* Category and Priority */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-medium text-white/60 mb-1.5">
-                        Category *
+                      <label className="block text-sm font-medium text-white/60 mb-1.5 flex justify-between">
+                        <span>Category</span>
+                        <span className="text-xs text-cyan-400 font-normal">AI Auto-Predictable</span>
                       </label>
                       <select
-                        className={`w-full px-4 py-3 bg-white/5 border ${
-                          errors.category ? 'border-red-500/50' : 'border-white/10'
-                        } rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:border-transparent appearance-none transition-all duration-200`}
-                        {...register('category', { required: 'Category is required' })}
+                        className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:border-transparent appearance-none transition-all duration-200"
+                        {...register('category')}
                       >
-                        <option value="" className="bg-[#111827]">Select Category</option>
+                        <option value="" className="bg-[#111827]">Auto-Predict by AI (or Select)</option>
                         {CATEGORIES.map((cat) => (
                           <option key={cat} value={cat} className="bg-[#111827]">
                             {cat}
                           </option>
                         ))}
                       </select>
-                      {errors.category && (
-                        <p className="mt-1 text-xs text-red-400">{errors.category.message}</p>
-                      )}
                     </div>
 
                     <div>
-                      <label className="block text-sm font-medium text-white/60 mb-1.5">
-                        Priority *
+                      <label className="block text-sm font-medium text-white/60 mb-1.5 flex justify-between">
+                        <span>Priority</span>
+                        <span className="text-xs text-cyan-400 font-normal">AI Auto-Predictable</span>
                       </label>
                       <select
-                        className={`w-full px-4 py-3 bg-white/5 border ${
-                          errors.priority ? 'border-red-500/50' : 'border-white/10'
-                        } rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:border-transparent appearance-none transition-all duration-200`}
-                        {...register('priority', { required: 'Priority is required' })}
+                        className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:border-transparent appearance-none transition-all duration-200"
+                        {...register('priority')}
                       >
-                        <option value="" className="bg-[#111827]">Select Priority</option>
+                        <option value="" className="bg-[#111827]">Auto-Predict by AI (or Select)</option>
                         {PRIORITIES.map((pri) => (
                           <option key={pri} value={pri} className="bg-[#111827]">
                             {pri}
                           </option>
                         ))}
                       </select>
-                      {errors.priority && (
-                        <p className="mt-1 text-xs text-red-400">{errors.priority.message}</p>
-                      )}
                     </div>
                   </div>
 
@@ -352,14 +333,31 @@ const CreateTicket = () => {
             <div className="space-y-4">
               {/* AI Helper Card */}
               <div className="bg-gradient-to-br from-indigo-500/5 to-purple-500/5 backdrop-blur-sm border border-indigo-500/20 rounded-2xl p-6">
-                <div className="flex items-center gap-2 mb-4">
-                  <SparklesIcon className="w-6 h-6 text-cyan-400" />
-                  <h3 className="text-lg font-bold text-white">AuraAI Helper</h3>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <SparklesIcon className="w-6 h-6 text-cyan-400" />
+                    <h3 className="text-lg font-bold text-white">AuraAI Helper</h3>
+                  </div>
+                  {aiAnalyzing && (
+                    <span className="text-xs text-cyan-400 flex items-center gap-1 font-medium animate-pulse">
+                      <div className="w-2.5 h-2.5 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin" />
+                      Analyzing...
+                    </span>
+                  )}
                 </div>
 
                 <p className="text-sm text-white/50 mb-4">
-                  Our system predicts optimal classifications in real-time based on your input to speed up routing.
+                  Real-time Gemini AI predicts optimal category, priority, and confidence for your request.
                 </p>
+
+                {aiConfidence !== null && (
+                  <div className="mb-4 p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-between text-xs">
+                    <span className="text-cyan-300 font-semibold">Gemini LLM Confidence</span>
+                    <span className={`px-2 py-0.5 rounded font-mono font-bold ${aiConfidence < 60 ? 'bg-orange-500/20 text-orange-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                      {aiConfidence}% {aiConfidence < 60 ? '(Needs Review)' : ''}
+                    </span>
+                  </div>
+                )}
 
                 <div className="space-y-4">
                   {/* AI Category */}
@@ -368,8 +366,9 @@ const CreateTicket = () => {
                     {aiSuggestedCategory ? (
                       <div className="flex items-center justify-between gap-2 mt-1 p-2 bg-white/5 rounded-lg">
                         <span className="text-sm text-cyan-400 font-medium">{aiSuggestedCategory}</span>
-                        <span className="text-xs text-white/30">(Auto predicted)</span>
+                        <span className="text-xs text-white/30">(Gemini predicted)</span>
                         <button
+                          type="button"
                           onClick={applyAiCategory}
                           className="px-3 py-1 text-xs bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 rounded-lg transition-colors"
                         >
@@ -377,7 +376,7 @@ const CreateTicket = () => {
                         </button>
                       </div>
                     ) : (
-                      <p className="text-sm text-white/30 italic mt-1">Type title to predict...</p>
+                      <p className="text-sm text-white/30 italic mt-1">Type title to analyze with Gemini...</p>
                     )}
                   </div>
 
@@ -389,8 +388,9 @@ const CreateTicket = () => {
                     {aiSuggestedPriority ? (
                       <div className="flex items-center justify-between gap-2 mt-1 p-2 bg-white/5 rounded-lg">
                         <span className="text-sm text-cyan-400 font-medium">{aiSuggestedPriority}</span>
-                        <span className="text-xs text-white/30">(Sentiment based)</span>
+                        <span className="text-xs text-white/30">(Gemini evaluated)</span>
                         <button
+                          type="button"
                           onClick={applyAiPriority}
                           className="px-3 py-1 text-xs bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 rounded-lg transition-colors"
                         >
@@ -398,9 +398,22 @@ const CreateTicket = () => {
                         </button>
                       </div>
                     ) : (
-                      <p className="text-sm text-white/30 italic mt-1">Write description to evaluate...</p>
+                      <p className="text-sm text-white/30 italic mt-1">Write details to evaluate priority...</p>
                     )}
                   </div>
+
+                  {aiSuggestedCategory && aiSuggestedPriority && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        applyAiCategory();
+                        applyAiPriority();
+                      }}
+                      className="w-full mt-2 py-2 bg-gradient-to-r from-indigo-500/20 to-purple-500/20 hover:from-indigo-500/30 hover:to-purple-500/30 border border-indigo-500/40 text-cyan-300 text-xs font-bold rounded-xl transition-all"
+                    >
+                      ✨ Apply All AI Suggestions
+                    </button>
+                  )}
                 </div>
               </div>
 
