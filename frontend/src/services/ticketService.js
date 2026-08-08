@@ -211,9 +211,10 @@ export const ticketService = {
       const response = await apiClient.post('/api/tickets', {
         title: ticketData.title,
         description: ticketData.description,
-        category: ticketData.category.toUpperCase(), // Ensure enum casing
-        priority: ticketData.priority.toUpperCase(), // Ensure enum casing
-        attachmentUrl: ticketData.attachmentName || null
+        category: ticketData.category ? ticketData.category.toUpperCase() : 'OTHER',
+        priority: ticketData.priority ? ticketData.priority.toUpperCase() : 'MEDIUM',
+        attachmentUrl: ticketData.attachmentName || null,
+        forceCreate: ticketData.forceCreate || false
       });
       return response.data;
     }

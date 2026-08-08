@@ -37,4 +37,14 @@ public class TicketDto {
     private String attachmentUrl;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    // ── Knowledge Agent response fields (only set when ticket creation is suppressed) ──
+    /** true when the AI found a known solution and ticket was NOT created. */
+    private Boolean knowledgeMatchFound;
+    /** The full resolution text from the knowledge base. */
+    private String knowledgeSolution;
+    /** Cosine similarity score of the matched knowledge document. */
+    private Double knowledgeSimilarity;
+    /** ID of the matched knowledge base document. */
+    private Long knowledgeDocId;
 }

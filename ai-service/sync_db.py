@@ -9,7 +9,7 @@ def sync_database():
             host="localhost",
             database="ticketing-system",
             user="root",
-            password="ameensheema@24"
+            password="Swathichandran@2704"
         )
         
         cursor = connection.cursor(dictionary=True)

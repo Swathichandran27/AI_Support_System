@@ -155,9 +155,22 @@ const CreateTicket = () => {
   const submitFinalTicket = async (payload) => {
     setLoading(true);
     try {
-      await ticketService.create(payload);
-      showNotification('Ticket submitted successfully!', 'success');
-      navigate('/tickets/my');
+      const response = await ticketService.create(payload);
+      if (response && response.knowledgeMatchFound) {
+        setSimilarIssues([
+          {
+            issue: response.title || payload.title,
+            resolution: response.knowledgeSolution || 'An existing solution was found in the Knowledge Base.',
+            similarityScore: response.knowledgeSimilarity || 0.85,
+          },
+        ]);
+        setTicketPayloadToSubmit({ ...payload, forceCreate: true });
+        setShowSimilarIssues(true);
+        showNotification('Knowledge base solution found! Please review before creating a ticket.', 'info');
+      } else {
+        showNotification('Ticket submitted successfully!', 'success');
+        navigate('/tickets/my');
+      }
     } catch (err) {
       showNotification(err.message || 'Failed to submit ticket', 'error');
     } finally {

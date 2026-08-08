@@ -50,6 +50,10 @@ public class DtoMapper {
                 .attachmentUrl(ticket.getAttachmentUrl())
                 .createdAt(ticket.getCreatedAt())
                 .updatedAt(ticket.getUpdatedAt())
+                .knowledgeMatchFound(Boolean.FALSE.equals(ticket.getCreateTicketNeeded()) ? true : null)
+                .knowledgeSolution(ticket.getKnowledgeSolution())
+                .knowledgeSimilarity(ticket.getKnowledgeSimilarity())
+                .knowledgeDocId(ticket.getKnowledgeDocId())
                 .build();
     }
 }

@@ -44,6 +44,25 @@ class ChromaService:
 
         return result
 
+    def search_knowledge(self, embedding, top_k=3):
+        result = self.collection.query(
+            query_embeddings=[embedding],
+            n_results=top_k,
+            include=["distances", "documents"]
+        )
+        return result
+
+    def get_knowledge_document(self, doc_id):
+        try:
+            res = self.collection.get(ids=[str(doc_id)], include=["documents"])
+            if res and "documents" in res and res["documents"]:
+                docs = res["documents"]
+                if docs and len(docs) > 0:
+                    return docs[0]
+        except Exception:
+            pass
+        return None
+
     def add_ticket(self, ticket_id, text, embedding):
 
         self.tickets_collection.add(
@@ -71,4 +90,4 @@ class ChromaService:
                     return docs[0]
         except Exception:
             pass
-        return None
+        return None

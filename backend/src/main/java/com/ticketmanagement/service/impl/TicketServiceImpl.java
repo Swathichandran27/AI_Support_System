@@ -56,12 +56,44 @@ public class TicketServiceImpl implements TicketService {
                 .status(Status.OPEN)
                 .createdBy(currentUser)
                 .attachmentUrl(request.getAttachmentUrl())
+                .forceCreate(request.getForceCreate())
                 .build();
 
-        // Agent 2 Analysis: AI auto-classification, priority prediction, & duplicate
-        // detection
+        // ── Knowledge + Analysis Agent orchestration ───────────────────────────
+        // This single call enforces the full strict flow internally:
+        // Embedding (once) → Knowledge Agent → (if no match) Analysis Agent
         aiAssistanceService.predictCategoryAndPriority(ticket);
 
+        // ── KNOWLEDGE GATE: stop here if a known solution was found ────────────
+        // createTicketNeeded == false means the AI service found a knowledge base
+        // document with cosine similarity >= 0.80. No ticket should be persisted.
+        // If AI found a knowledge-base solution, normally we suppress ticket creation.
+        // However, allow callers to force creation (user clicked "Create Ticket
+        // Anyway").
+        if (Boolean.FALSE.equals(ticket.getCreateTicketNeeded()) && !Boolean.TRUE.equals(ticket.getForceCreate())) {
+            log.info("[TicketService] Knowledge match found for '{}'. Suppressing ticket creation. " +
+                    "Returning existing solution (docId={}, similarity={}).",
+                    ticket.getTitle(), ticket.getKnowledgeDocId(), ticket.getKnowledgeSimilarity());
+            return TicketDto.builder()
+                    .title(ticket.getTitle())
+                    .description(ticket.getDescription())
+                    .knowledgeMatchFound(true)
+                    .knowledgeSolution(ticket.getKnowledgeSolution())
+                    .knowledgeSimilarity(ticket.getKnowledgeSimilarity())
+                    .knowledgeDocId(ticket.getKnowledgeDocId())
+                    .build();
+        } else if (Boolean.FALSE.equals(ticket.getCreateTicketNeeded())
+                && Boolean.TRUE.equals(ticket.getForceCreate())) {
+            log.info(
+                    "[TicketService] Knowledge match found for '{}' but forceCreate=true; continuing with ticket creation.",
+                    ticket.getTitle());
+            // Proceed with ticket creation. The transient knowledgeSolution remains
+            // available on the Ticket DTO
+            // so callers can still show the suggested resolution alongside the created
+            // ticket if desired.
+        }
+
+        // ── Normal ticket creation flow (no knowledge match) ───────────────────
         // SLA Auto-calculation based on priority
         ticket.setSlaDueAt(calculateSlaDueAt(LocalDateTime.now(), ticket.getPriority()));
 
@@ -78,12 +110,14 @@ public class TicketServiceImpl implements TicketService {
 
                 long duplicateCount = ticketRepository.countByDuplicateOfTicketId(masterId);
 
-                // PRECEDENCE RULE: Ticket must NOT be pending human review, a possible duplicate, or an auto-duplicate
+                // PRECEDENCE RULE: Ticket must NOT be pending human review, a possible
+                // duplicate, or an auto-duplicate
                 boolean isEligibleForMaster = !Boolean.TRUE.equals(masterTicket.getNeedsHumanReview())
                         && masterTicket.getPossibleDuplicateOfTicketId() == null
                         && !Boolean.TRUE.equals(masterTicket.getIsDuplicate());
 
-                if (duplicateCount >= 3 && !Boolean.TRUE.equals(masterTicket.getIsMasterIncident()) && isEligibleForMaster) {
+                if (duplicateCount >= 3 && !Boolean.TRUE.equals(masterTicket.getIsMasterIncident())
+                        && isEligibleForMaster) {
                     masterTicket.setIsMasterIncident(true);
                     Priority oldPriority = masterTicket.getPriority();
                     Priority newPriority = bumpPriority(oldPriority);
@@ -292,13 +326,15 @@ public class TicketServiceImpl implements TicketService {
             ticket.setIsMasterIncident(false);
 
             ticket = ticketRepository.save(ticket);
-            logHistory(ticket, "Duplicate Review Resolved: Confirmed as duplicate of Ticket #" + targetMasterId, currentUser);
+            logHistory(ticket, "Duplicate Review Resolved: Confirmed as duplicate of Ticket #" + targetMasterId,
+                    currentUser);
 
             // Re-evaluate master escalation eligibility on target master ticket
             if (targetMasterId != null) {
                 final Long finalMasterId = targetMasterId;
                 ticketRepository.findById(finalMasterId).ifPresent(targetMaster -> {
-                    int newCount = (targetMaster.getAffectedUsersCount() != null ? targetMaster.getAffectedUsersCount() : 1) + 1;
+                    int newCount = (targetMaster.getAffectedUsersCount() != null ? targetMaster.getAffectedUsersCount()
+                            : 1) + 1;
                     targetMaster.setAffectedUsersCount(newCount);
 
                     long dupCount = ticketRepository.countByDuplicateOfTicketId(finalMasterId);
@@ -313,10 +349,13 @@ public class TicketServiceImpl implements TicketService {
                         Priority newPriority = bumpPriority(oldPriority);
                         targetMaster.setPriority(newPriority);
 
-                        LocalDateTime baseTime = targetMaster.getCreatedAt() != null ? targetMaster.getCreatedAt() : LocalDateTime.now();
+                        LocalDateTime baseTime = targetMaster.getCreatedAt() != null ? targetMaster.getCreatedAt()
+                                : LocalDateTime.now();
                         targetMaster.setSlaDueAt(calculateSlaDueAt(baseTime, newPriority));
 
-                        logHistory(targetMaster, "Escalated to Master Incident (" + dupCount + " duplicates reported). Priority bumped from " + oldPriority + " to " + newPriority, currentUser);
+                        logHistory(targetMaster, "Escalated to Master Incident (" + dupCount
+                                + " duplicates reported). Priority bumped from " + oldPriority + " to " + newPriority,
+                                currentUser);
                     }
                     ticketRepository.save(targetMaster);
                 });
@@ -328,9 +367,11 @@ public class TicketServiceImpl implements TicketService {
             ticket.setNeedsHumanReview(false);
 
             ticket = ticketRepository.save(ticket);
-            logHistory(ticket, "Duplicate Review Resolved: Rejected duplicate flag. Confirmed as independent incident.", currentUser);
+            logHistory(ticket, "Duplicate Review Resolved: Rejected duplicate flag. Confirmed as independent incident.",
+                    currentUser);
 
-            // Re-evaluate master escalation eligibility on ticket itself now that it is clean
+            // Re-evaluate master escalation eligibility on ticket itself now that it is
+            // clean
             long dupCount = ticketRepository.countByDuplicateOfTicketId(ticket.getId());
             boolean isEligible = !Boolean.TRUE.equals(ticket.getNeedsHumanReview())
                     && ticket.getPossibleDuplicateOfTicketId() == null
@@ -345,7 +386,10 @@ public class TicketServiceImpl implements TicketService {
                 LocalDateTime baseTime = ticket.getCreatedAt() != null ? ticket.getCreatedAt() : LocalDateTime.now();
                 ticket.setSlaDueAt(calculateSlaDueAt(baseTime, newPriority));
 
-                logHistory(ticket, "Escalated to Master Incident (" + dupCount + " duplicates reported). Priority bumped from " + oldPriority + " to " + newPriority, currentUser);
+                logHistory(
+                        ticket, "Escalated to Master Incident (" + dupCount
+                                + " duplicates reported). Priority bumped from " + oldPriority + " to " + newPriority,
+                        currentUser);
                 ticket = ticketRepository.save(ticket);
             }
         }
@@ -357,8 +401,10 @@ public class TicketServiceImpl implements TicketService {
     public void auditContradictoryMasterTickets() {
         java.util.List<Ticket> allTickets = ticketRepository.findAll();
         for (Ticket t : allTickets) {
-            if (Boolean.TRUE.equals(t.getIsMasterIncident()) && (Boolean.TRUE.equals(t.getNeedsHumanReview()) || t.getPossibleDuplicateOfTicketId() != null || Boolean.TRUE.equals(t.getIsDuplicate()))) {
-                log.warn("[DATA AUDIT WARNING] Contradictory ticket state detected for Ticket #{}: isMasterIncident=true but needsHumanReview={}/possibleDup={}/isDup={}. Revoking Master status pending human review resolution.",
+            if (Boolean.TRUE.equals(t.getIsMasterIncident()) && (Boolean.TRUE.equals(t.getNeedsHumanReview())
+                    || t.getPossibleDuplicateOfTicketId() != null || Boolean.TRUE.equals(t.getIsDuplicate()))) {
+                log.warn(
+                        "[DATA AUDIT WARNING] Contradictory ticket state detected for Ticket #{}: isMasterIncident=true but needsHumanReview={}/possibleDup={}/isDup={}. Revoking Master status pending human review resolution.",
                         t.getId(), t.getNeedsHumanReview(), t.getPossibleDuplicateOfTicketId(), t.getIsDuplicate());
                 t.setIsMasterIncident(false);
                 ticketRepository.save(t);

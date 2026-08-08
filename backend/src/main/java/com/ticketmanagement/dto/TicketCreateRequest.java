@@ -3,7 +3,6 @@ package com.ticketmanagement.dto;
 import com.ticketmanagement.entity.Category;
 import com.ticketmanagement.entity.Priority;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -23,4 +22,7 @@ public class TicketCreateRequest {
     private Priority priority;
 
     private String attachmentUrl;
+
+    /** When true, forces ticket creation even if a knowledge match exists. */
+    private Boolean forceCreate;
 }

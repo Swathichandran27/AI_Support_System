@@ -2,6 +2,11 @@ import os
 import time
 from pathlib import Path
 
+# Force PyTorch backend for HuggingFace Transformers & disable TF/Keras integrations
+os.environ["USE_TF"] = "0"
+os.environ["USE_TORCH"] = "1"
+os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
+
 CACHE_DIR = Path(__file__).resolve().parents[1] / ".cache" / "huggingface"
 os.environ.setdefault("HF_HOME", str(CACHE_DIR))
 os.environ.setdefault("HUGGINGFACE_HUB_CACHE", str(CACHE_DIR))

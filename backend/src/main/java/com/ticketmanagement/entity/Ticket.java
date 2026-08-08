@@ -80,4 +80,34 @@ public class Ticket {
 
     @UpdateTimestamp
     private LocalDateTime updatedAt;
+
+    // ── Transient fields: in-memory only, NOT persisted to DB ─────────────────
+    // These carry the Knowledge Agent result from AnalysisAgentServiceImpl
+    // to TicketServiceImpl within the same createTicket() call.
+
+    /** Resolution text from the knowledge base when a match (≥ 0.80) is found. */
+    @Transient
+    private String knowledgeSolution;
+
+    /** Cosine similarity score of the matched knowledge document. */
+    @Transient
+    private Double knowledgeSimilarity;
+
+    /** Primary key of the matched knowledge base document. */
+    @Transient
+    private Long knowledgeDocId;
+
+    /**
+     * Set by AnalysisAgentServiceImpl after the AI service responds.
+     * FALSE  → Knowledge match found: DO NOT save this ticket.
+     * TRUE   → No knowledge match: proceed with normal ticket creation.
+     * NULL   → AI service unavailable: apply fail-safe (save ticket).
+     */
+    @Transient
+    @Builder.Default
+    private Boolean createTicketNeeded = null;
+
+    /** When true, overrides knowledge match short-circuit and forces ticket creation. */
+    @Transient
+    private Boolean forceCreate;
 }

@@ -1,3 +1,8 @@
+import os
+os.environ["USE_TF"] = "0"
+os.environ["USE_TORCH"] = "1"
+os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
+
 from typing import Optional
 from fastapi import FastAPI
 from pydantic import BaseModel
@@ -33,6 +38,7 @@ class TicketAnalysisRequest(BaseModel):
     title: str
     description: str
     ticket_id: Optional[str] = None
+    force_create: Optional[bool] = False
 
 
 class TicketIndexRequest(BaseModel):
@@ -96,22 +102,111 @@ def search(request: TextRequest):
     return similar_issues
 
 
+# ── Per-spec: knowledge match fires at ≥ 0.80 (was incorrectly 0.88) ─────────
+KNOWLEDGE_MATCH_THRESHOLD = 0.80
+
+
+def _parse_chroma_hits(result):
+    raw_ids = result["ids"]
+    ids = raw_ids[0] if isinstance(raw_ids[0], (list, tuple)) else raw_ids
+
+    raw_dist = result.get("distances", [])
+    distances = raw_dist[0] if raw_dist and isinstance(raw_dist[0], (list, tuple)) else raw_dist
+
+    raw_docs = result.get("documents", [])
+    documents = raw_docs[0] if raw_docs and isinstance(raw_docs[0], (list, tuple)) else raw_docs
+
+    hits = []
+    for i in range(len(ids)):
+        dist_val = distances[i] if i < len(distances) else None
+        similarity = 1 - dist_val if dist_val is not None else 0
+        try:
+            doc_id = int(ids[i])
+        except Exception:
+            doc_id = ids[i]
+
+        doc_text = documents[i] if i < len(documents) else None
+        hits.append({
+            "doc_id": doc_id,
+            "similarity": similarity,
+            "document": doc_text
+        })
+    return hits
+
+
 @app.post("/analyzeTicket")
 def analyze_ticket(request: TicketAnalysisRequest):
     """
-    Agent 2 Analysis Endpoint:
-    1. Classifies ticket category, subcategory, priority using Gemini LLM.
-    2. Checks for duplicate tickets using BGE embeddings + ChromaDB cosine similarity.
+    Unified Knowledge + Analysis Agent Endpoint.
+
+    STRICT EXECUTION ORDER (enforced):
+      1. Generate embedding ONCE for the combined title+description text.
+      2. Knowledge Agent (FIRST): search knowledge_base collection.
+         - If similarity >= 0.80 and not force_create → return solution immediately.
+           Classification and duplicate detection are NOT called.
+           createTicketNeeded = False.
+      3. (Only if no knowledge match or force_create is True) Analysis Agent:
+         a. Classify via Gemini LLM (category, subcategory, priority).
+         b. Duplicate detection — REUSES the SAME embedding from Step 1.
+            DuplicateService receives precomputed_embedding; model is NOT called again.
+         createTicketNeeded = True (unless confirmed duplicate).
     """
+    text = f"{request.title} - {request.description}"
+
+    # ── Step 1: Generate embedding ONCE ────────────────────────────────────────
+    embedding = embedding_service.generate_embedding(text)
+
+    # ── Step 2: Knowledge Agent — FIRST PRIORITY ───────────────────────────────
+    knowledge_match = None
+    if not request.force_create:
+        knowledge_result = chroma_service.search_knowledge(embedding)
+        if knowledge_result and "ids" in knowledge_result and knowledge_result["ids"]:
+            hits = _parse_chroma_hits(knowledge_result)
+            for hit in hits:
+                if hit["similarity"] >= KNOWLEDGE_MATCH_THRESHOLD:
+                    knowledge_match = hit
+                    break  # Best hit already first; stop immediately
+
+    if knowledge_match and not request.force_create:
+        # ── STOP: known solution exists — do NOT call LLM, do NOT run duplicate ─
+        return {
+            "category": None,
+            "subcategory": None,
+            "priority": None,
+            "reasoning": None,
+            "classificationConfidence": None,
+            "knowledgeMatch": True,
+            "knowledgeDocId": knowledge_match["doc_id"],
+            "knowledgeText": knowledge_match["document"],
+            "knowledgeSimilarity": round(knowledge_match["similarity"], 4),
+            "createTicketNeeded": False,      # ← Ticket must NOT be created
+            "isDuplicate": False,
+            "possibleDuplicateOfTicketId": None,
+            "needsHumanReview": False,
+            "duplicateReasoning": None,
+            "similarityScore": None,
+        }
+
+    # ── Step 3A: Analysis Agent — Classification (only runs if no knowledge hit) ─
     classification = classification_service.classify_ticket(request.title, request.description)
+
+    # ── Step 3B: Analysis Agent — Duplicate Detection (REUSE same embedding) ───
     duplicate_info = duplicate_service.check_duplicate(
         title=request.title,
         description=request.description,
         ticket_id=request.ticket_id,
-        classification_service=classification_service
+        classification_service=classification_service,
+        precomputed_embedding=embedding,      # ← PASS THROUGH — no re-generation
     )
 
-    needs_review = classification.get("needs_human_review", False) or duplicate_info.get("needsHumanReview", False)
+    needs_review = (
+        classification.get("needs_human_review", False)
+        or duplicate_info.get("needsHumanReview", False)
+    )
+    create_ticket_needed = (
+        not duplicate_info["isDuplicate"]
+        and not duplicate_info["possibleDuplicateOfTicketId"]
+    )
 
     return {
         "category": classification["category"],
@@ -119,21 +214,28 @@ def analyze_ticket(request: TicketAnalysisRequest):
         "priority": classification["priority"],
         "reasoning": classification["reasoning"],
         "classificationConfidence": classification.get("confidence", 0.85),
+        "knowledgeMatch": False,
+        "knowledgeDocId": None,
+        "knowledgeText": None,
+        "knowledgeSimilarity": None,
         "isDuplicate": duplicate_info["isDuplicate"],
         "duplicateTicketId": duplicate_info["duplicateTicketId"],
         "possibleDuplicateOfTicketId": duplicate_info["possibleDuplicateOfTicketId"],
         "needsHumanReview": needs_review,
+        "createTicketNeeded": create_ticket_needed,
         "duplicateReasoning": duplicate_info["duplicateReasoning"],
-        "similarityScore": duplicate_info["similarityScore"]
+        "similarityScore": duplicate_info["similarityScore"],
     }
 
 
 @app.post("/indexTicket")
 def index_ticket(request: TicketIndexRequest):
     """
-    Indexes a created ticket into ChromaDB tickets_collection.
+    Indexes a newly created ticket into ChromaDB tickets_collection.
+    Only call this after createTicketNeeded == True has been confirmed.
     """
     text = f"{request.title} - {request.description}"
     embedding = embedding_service.generate_embedding(text)
     chroma_service.add_ticket(request.ticket_id, text, embedding)
-    return {"status": "indexed", "ticket_id": request.ticket_id}
+    return {"status": "indexed", "ticket_id": request.ticket_id}
+
