@@ -23,5 +23,7 @@ public interface TicketService {
 
     TicketDto resolveDuplicateReview(Long id, Boolean confirmed);
 
+    com.ticketmanagement.dto.ResolutionResultDto resolveTicket(Long ticketId);
+
     void deleteTicket(Long id);
 }

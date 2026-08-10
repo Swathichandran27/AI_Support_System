@@ -550,4 +550,41 @@ export const ticketService = {
       return response.data;
     }
   },
+
+  getResolutionRecommendation: async (ticketId) => {
+    if (isMockEnabled()) {
+      await mockDelay(600);
+      return {
+        ticketId: ticketId,
+        decision: "AUTOMATE",
+        riskLevel: "LOW",
+        suggestedResolution: {
+          action: "CLEAR_TEAMS_CACHE",
+          steps: [
+            "Close Microsoft Teams",
+            "Clear the Teams cache in AppData",
+            "Restart Microsoft Teams"
+          ],
+          explanation: "Clearing cache resolves corrupted cached data and is safe."
+        },
+        automationAllowed: true,
+        automationAction: "CLEAR_TEAMS_CACHE",
+        requiresApproval: false,
+        status: "RESOLUTION_READY",
+        reason: "The action is reversible, does not require administrator privileges, does not modify system configuration or user data, and has low service impact."
+      };
+    } else {
+      try {
+        const response = await apiClient.post(`/api/tickets/${ticketId}/resolve`);
+        return response.data;
+      } catch (e) {
+        console.warn(`POST /api/tickets/${ticketId}/resolve failed, falling back to GET ticket details:`, e);
+        const response = await apiClient.get(`/api/tickets/${ticketId}`);
+        if (response.data && response.data.resolutionResult) {
+          return response.data.resolutionResult;
+        }
+        throw e;
+      }
+    }
+  },
 };

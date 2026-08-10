@@ -54,6 +54,8 @@ public class DtoMapper {
                 .knowledgeSolution(ticket.getKnowledgeSolution())
                 .knowledgeSimilarity(ticket.getKnowledgeSimilarity())
                 .knowledgeDocId(ticket.getKnowledgeDocId())
+                .resolutionContext(ticket.getResolutionContext())
+                .resolutionResult(ticket.getResolutionResult())
                 .build();
     }
 }

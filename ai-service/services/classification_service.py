@@ -99,9 +99,8 @@ Response format (strictly JSON):
     def _heuristic_fallback(self, title: str, description: str) -> dict:
         text = f"{title} {description}".lower()
 
-        if "vpn" in text or "remote access" in text:
-            res = {"category": "VPN", "subcategory": "VPN Connection", "priority": "HIGH", "confidence": 0.85, "reasoning": "Heuristic match: VPN"}
-        elif "password" in text or "lock" in text or "login" in text or "credentials" in text:
+       
+        if "password" in text or "lock" in text or "login" in text or "credentials" in text:
             res = {"category": "PASSWORD", "subcategory": "Account Unlock", "priority": "MEDIUM", "confidence": 0.90, "reasoning": "Heuristic match: Password/Auth"}
         elif "email" in text or "outlook" in text or "mail" in text:
             res = {"category": "EMAIL", "subcategory": "Mail Client", "priority": "MEDIUM", "confidence": 0.85, "reasoning": "Heuristic match: Email"}
@@ -111,8 +110,7 @@ Response format (strictly JSON):
             res = {"category": "HARDWARE", "subcategory": "Peripherals", "priority": "LOW", "confidence": 0.80, "reasoning": "Heuristic match: Hardware"}
         elif "sap" in text or "software" in text or "excel" in text or "crash" in text or "app" in text:
             res = {"category": "SOFTWARE", "subcategory": "Application Crash", "priority": "MEDIUM", "confidence": 0.80, "reasoning": "Heuristic match: Software"}
-        else:
-            res = {"category": "OTHER", "subcategory": "General Support", "priority": "LOW", "confidence": 0.45, "reasoning": "Heuristic fallback"}
+       
 
         res["needs_human_review"] = res["confidence"] < 0.60
         return res

@@ -1,5 +1,7 @@
 package com.ticketmanagement.service.impl;
 
+import com.ticketmanagement.dto.ResolutionContext;
+import com.ticketmanagement.dto.ResolutionResultDto;
 import com.ticketmanagement.dto.TicketAnalysisResponse;
 import com.ticketmanagement.entity.Category;
 import com.ticketmanagement.entity.Priority;
@@ -28,6 +30,34 @@ public class AnalysisAgentServiceImpl implements AIAssistanceService {
     private String aiServiceUrl;
 
     @Override
+    public ResolutionResultDto resolveTicket(ResolutionContext context) {
+        String url = aiServiceUrl + "/resolveTicket";
+        try {
+            log.info("[AnalysisAgent] Calling Resolution Agent at {}", url);
+            ResponseEntity<ResolutionResultDto> response = restTemplate.postForEntity(
+                    url, context, ResolutionResultDto.class);
+            ResolutionResultDto result = response.getBody();
+            if (result != null) {
+                log.info("[AnalysisAgent] Resolution Agent response for ticket #{}: decision={}, riskLevel={}, status={}",
+                        result.getTicketId(), result.getDecision(), result.getRiskLevel(), result.getStatus());
+            }
+            return result;
+        } catch (Exception e) {
+            log.error("[AnalysisAgent] Failed to call Resolution Agent at {}: {}", url, e.getMessage());
+            return ResolutionResultDto.builder()
+                    .ticketId(context != null ? context.getTicketId() : null)
+                    .decision("REQUIRES_HUMAN_REVIEW")
+                    .riskLevel("UNKNOWN")
+                    .automationAllowed(false)
+                    .requiresApproval(true)
+                    .status("HUMAN_REVIEW_REQUIRED")
+                    .reason("AI Resolution Service is currently unavailable. Please assign this ticket to a support engineer.")
+                    .error("AI Service unavailable: " + e.getMessage())
+                    .build();
+        }
+    }
+
+    @Override
     public void predictCategoryAndPriority(Ticket ticket) {
         String url = aiServiceUrl + "/analyzeTicket";
 
@@ -54,7 +84,7 @@ public class AnalysisAgentServiceImpl implements AIAssistanceService {
             // with similarity >= 0.80 and skipped classification + duplicate check.
             // We signal TicketServiceImpl to NOT persist the ticket by setting
             // knowledgeSolution on the transient entity (non-persisted field).
-            if (Boolean.TRUE.equals(body.getKnowledgeMatch())) {
+            if (Boolean.TRUE.equals(body.getKnowledgeMatch()) && !Boolean.TRUE.equals(ticket.getForceCreate())) {
                 log.info("[AnalysisAgent] Knowledge match found (docId={}, similarity={}). " +
                                 "Ticket creation will be suppressed — returning existing solution.",
                         body.getKnowledgeDocId(), body.getKnowledgeSimilarity());
@@ -68,8 +98,11 @@ public class AnalysisAgentServiceImpl implements AIAssistanceService {
                 return; // ← Do NOT apply classification or duplicate fields
             }
 
-            // ── Analysis Agent result (only reached when no knowledge match) ───
+            // ── Analysis Agent result (reached when no knowledge match or forceCreate=true) ───
             ticket.setCreateTicketNeeded(true);
+            ticket.setKnowledgeSolution(body.getKnowledgeText());
+            ticket.setKnowledgeSimilarity(body.getKnowledgeSimilarity());
+            ticket.setKnowledgeDocId(body.getKnowledgeDocId());
 
             if (body.getCategory() != null) {
                 try {
@@ -99,11 +132,9 @@ public class AnalysisAgentServiceImpl implements AIAssistanceService {
                 ticket.setNeedsHumanReview(true);
             }
 
-            log.info("[AnalysisAgent] Analysis Complete: Category={}, Priority={}, Confidence={}, " +
-                            "Duplicate={}, PossibleDup={}, NeedsReview={}",
-                    ticket.getCategory(), ticket.getPriority(), ticket.getClassificationConfidence(),
-                    ticket.getIsDuplicate(), ticket.getPossibleDuplicateOfTicketId(),
-                    ticket.getNeedsHumanReview());
+            log.info("[AnalysisAgent] Analysis completed for ticket: {}", ticket.getId() != null ? ticket.getId() : "NEW");
+            log.info("[AnalysisAgent] Category: {}", ticket.getCategory() != null ? formatEnumString(ticket.getCategory().name()) : "Other");
+            log.info("[AnalysisAgent] Priority: {}", ticket.getPriority() != null ? formatEnumString(ticket.getPriority().name()) : "Medium");
 
         } catch (Exception e) {
             log.error("[AnalysisAgent] Failed to analyze ticket via AI Service: {}", e.getMessage());
@@ -133,6 +164,11 @@ public class AnalysisAgentServiceImpl implements AIAssistanceService {
     @Override
     public String suggestResolution(Ticket ticket) {
         return "Resolution recommendation service will be processed by Agent 4 (Resolution Agent).";
+    }
+
+    private String formatEnumString(String str) {
+        if (str == null || str.isEmpty()) return str;
+        return str.substring(0, 1).toUpperCase() + str.substring(1).toLowerCase();
     }
 }
 

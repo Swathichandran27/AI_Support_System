@@ -85,6 +85,12 @@ public class TicketController {
         return ResponseEntity.ok(ticketService.resolveDuplicateReview(id, request.getConfirmed()));
     }
 
+    @PostMapping("/{id}/resolve")
+    @Operation(summary = "Get AI Resolution Recommendation for a ticket")
+    public ResponseEntity<com.ticketmanagement.dto.ResolutionResultDto> resolveTicket(@PathVariable Long id) {
+        return ResponseEntity.ok(ticketService.resolveTicket(id));
+    }
+
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete a ticket")
     public ResponseEntity<Void> deleteTicket(@PathVariable Long id) {

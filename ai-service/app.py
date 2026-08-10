@@ -11,6 +11,8 @@ from services.embedding_service import EmbeddingService
 from services.chroma_service import ChromaService
 from services.classification_service import ClassificationService
 from services.duplicate_service import DuplicateService
+from services.resolution_service import ResolutionService
+from services.risk_assessment_service import RiskAssessmentService
 
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -28,6 +30,8 @@ embedding_service = EmbeddingService()
 chroma_service = ChromaService()
 classification_service = ClassificationService()
 duplicate_service = DuplicateService(embedding_service, chroma_service)
+resolution_service = ResolutionService()
+risk_assessment_service = RiskAssessmentService()
 
 
 class TextRequest(BaseModel):
@@ -45,6 +49,31 @@ class TicketIndexRequest(BaseModel):
     ticket_id: str
     title: str
     description: str
+
+
+class ResolutionContextRequest(BaseModel):
+    ticketId: Optional[int] = None
+    issue: Optional[str] = None
+    title: Optional[str] = None
+    description: Optional[str] = None
+    category: Optional[str] = None
+    subcategory: Optional[str] = None
+    priority: Optional[str] = None
+    knowledgeSolutionFound: Optional[bool] = False
+    knowledgeSolutionRelevant: Optional[bool] = False
+    similarityScore: Optional[float] = None
+    previousResolution: Optional[str] = None
+    previousResolutionFailed: Optional[bool] = False
+
+
+class ActionContextRequest(BaseModel):
+    action: str
+    reversible: Optional[bool] = None
+    requiresAdmin: Optional[bool] = None
+    affectsSystemConfiguration: Optional[bool] = None
+    affectsUserData: Optional[bool] = None
+    affectsMultipleUsers: Optional[bool] = None
+    serviceImpact: Optional[str] = "UNKNOWN"
 
 
 @app.get("/")
@@ -158,10 +187,12 @@ def analyze_ticket(request: TicketAnalysisRequest):
 
     # ── Step 2: Knowledge Agent — FIRST PRIORITY ───────────────────────────────
     knowledge_match = None
-    if not request.force_create:
-        knowledge_result = chroma_service.search_knowledge(embedding)
-        if knowledge_result and "ids" in knowledge_result and knowledge_result["ids"]:
-            hits = _parse_chroma_hits(knowledge_result)
+    top_hit = None
+    knowledge_result = chroma_service.search_knowledge(embedding)
+    if knowledge_result and "ids" in knowledge_result and knowledge_result["ids"]:
+        hits = _parse_chroma_hits(knowledge_result)
+        if hits:
+            top_hit = hits[0]
             for hit in hits:
                 if hit["similarity"] >= KNOWLEDGE_MATCH_THRESHOLD:
                     knowledge_match = hit
@@ -187,7 +218,7 @@ def analyze_ticket(request: TicketAnalysisRequest):
             "similarityScore": None,
         }
 
-    # ── Step 3A: Analysis Agent — Classification (only runs if no knowledge hit) ─
+    # ── Step 3A: Analysis Agent — Classification (only runs if no knowledge hit or force_create) ─
     classification = classification_service.classify_ticket(request.title, request.description)
 
     # ── Step 3B: Analysis Agent — Duplicate Detection (REUSE same embedding) ───
@@ -208,16 +239,20 @@ def analyze_ticket(request: TicketAnalysisRequest):
         and not duplicate_info["possibleDuplicateOfTicketId"]
     )
 
+    knowledge_doc_id = knowledge_match["doc_id"] if knowledge_match else (top_hit["doc_id"] if top_hit else None)
+    knowledge_text = knowledge_match["document"] if knowledge_match else (top_hit["document"] if top_hit else None)
+    knowledge_sim = round(knowledge_match["similarity"], 4) if knowledge_match else (round(top_hit["similarity"], 4) if top_hit else None)
+
     return {
         "category": classification["category"],
         "subcategory": classification["subcategory"],
         "priority": classification["priority"],
         "reasoning": classification["reasoning"],
         "classificationConfidence": classification.get("confidence", 0.85),
-        "knowledgeMatch": False,
-        "knowledgeDocId": None,
-        "knowledgeText": None,
-        "knowledgeSimilarity": None,
+        "knowledgeMatch": knowledge_match is not None,
+        "knowledgeDocId": knowledge_doc_id,
+        "knowledgeText": knowledge_text,
+        "knowledgeSimilarity": knowledge_sim,
         "isDuplicate": duplicate_info["isDuplicate"],
         "duplicateTicketId": duplicate_info["duplicateTicketId"],
         "possibleDuplicateOfTicketId": duplicate_info["possibleDuplicateOfTicketId"],
@@ -238,4 +273,30 @@ def index_ticket(request: TicketIndexRequest):
     embedding = embedding_service.generate_embedding(text)
     chroma_service.add_ticket(request.ticket_id, text, embedding)
     return {"status": "indexed", "ticket_id": request.ticket_id}
+
+
+@app.post("/resolveTicket")
+def resolve_ticket(request: ResolutionContextRequest):
+    """
+    Resolution Agent Step 1 Endpoint.
+    Determines resolution path from ResolutionContext without invoking LLM or automation.
+    """
+    context_dict = request.model_dump()
+    return resolution_service.resolve(context_dict)
+
+
+@app.post("/assessRisk")
+def assess_risk(request: ActionContextRequest):
+    """
+    Resolution Agent Step 2 Endpoint.
+    Evaluates risk and safety properties of an action deterministically.
+    """
+    action_dict = request.model_dump()
+    return risk_assessment_service.assess_risk(action_dict)
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("app:app", host="127.0.0.1", port=8000, reload=True)
+
 

@@ -47,4 +47,10 @@ public class TicketDto {
     private Double knowledgeSimilarity;
     /** ID of the matched knowledge base document. */
     private Long knowledgeDocId;
+
+    /** Prepared resolution context input for downstream Resolution Agent. */
+    private ResolutionContext resolutionContext;
+
+    /** Processed Resolution Agent recommendation result. */
+    private ResolutionResultDto resolutionResult;
 }

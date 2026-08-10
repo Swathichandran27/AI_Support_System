@@ -110,4 +110,12 @@ public class Ticket {
     /** When true, overrides knowledge match short-circuit and forces ticket creation. */
     @Transient
     private Boolean forceCreate;
+
+    /** Prepared resolution context input for downstream Resolution Agent. */
+    @Transient
+    private com.ticketmanagement.dto.ResolutionContext resolutionContext;
+
+    /** Processed Resolution Agent result recommendation. */
+    @Transient
+    private com.ticketmanagement.dto.ResolutionResultDto resolutionResult;
 }

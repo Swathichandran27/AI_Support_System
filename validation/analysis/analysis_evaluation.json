@@ -1,0 +1,82 @@
+[
+  {
+    "test_id": 1,
+    "title": "GlobalProtect VPN connection fails with error code 433",
+    "description": "Whenever I attempt to connect to the corporate VPN network from home, the client gets stuck on 'Connecting' for 2 minutes and fails with error 433. I cannot access internal network shares or SAP ERP.",
+    "expected_category": "VPN",
+    "expected_subcategory": "VPN Connection",
+    "expected_priority": "HIGH"
+  },
+  {
+    "test_id": 2,
+    "title": "SAP GUI crashes with ABAP dump MEMORY_NO_MORE_PAGING during billing run",
+    "description": "While running transaction VF01 for month-end billing, SAP GUI terminates abruptly with runtime error MEMORY_NO_MORE_PAGING. Multiple finance users are blocked.",
+    "expected_category": "SOFTWARE",
+    "expected_subcategory": "SAP ABAP Error",
+    "expected_priority": "HIGH"
+  },
+  {
+    "test_id": 3,
+    "title": "Outlook desktop client stuck in offline mode and failing to sync mailbox",
+    "description": "Microsoft Outlook displays 'Disconnected' in the status bar. New emails are not arriving and outbound emails stay stuck in Outbox, even though internet connection is working.",
+    "expected_category": "EMAIL",
+    "expected_subcategory": "Outlook Sync Error",
+    "expected_priority": "MEDIUM"
+  },
+  {
+    "test_id": 4,
+    "title": "Active Directory user account locked out after password expiration",
+    "description": "My domain account was locked out after entering my password this morning. I need my account unlocked and credentials updated to regain access to my computer.",
+    "expected_category": "PASSWORD",
+    "expected_subcategory": "Account Unlock",
+    "expected_priority": "MEDIUM"
+  },
+  {
+    "test_id": 5,
+    "title": "Core network switch failure in Substation Control Room B causing packet loss",
+    "description": "Network Switch SW-CTRL-02 in Substation B has experienced port drops and severe packet loss. Field engineers report dropped telemetry connections to control systems.",
+    "expected_category": "NETWORK",
+    "expected_subcategory": "Switch Failure",
+    "expected_priority": "HIGH"
+  },
+  {
+    "test_id": 6,
+    "title": "Request for replacement ergonomic mouse and desktop monitor stand",
+    "description": "The scroll wheel on my existing wired mouse has stopped working properly. Requesting a replacement optical mouse and a dual monitor desk arm.",
+    "expected_category": "HARDWARE",
+    "expected_subcategory": "Peripheral Request",
+    "expected_priority": "LOW"
+  },
+  {
+    "test_id": 7,
+    "title": "Microsoft Excel macro fails with run-time error 1004 on custom report macro",
+    "description": "When opening the departmental reporting spreadsheet and running the summary macro, Excel produces Run-time error 1004: Method Range of object Global failed.",
+    "expected_category": "SOFTWARE",
+    "expected_subcategory": "Application Error",
+    "expected_priority": "LOW"
+  },
+  {
+    "test_id": 8,
+    "title": "Intermittent DNS resolution failures for intranet portal intranet.powergrid.in",
+    "description": "Users on the local area network are unable to reach intranet.powergrid.in. DNS queries fail intermittently with Server Failed errors in browser.",
+    "expected_category": "NETWORK",
+    "expected_subcategory": "DNS Resolution",
+    "expected_priority": "HIGH"
+  },
+  {
+    "test_id": 9,
+    "title": "Exchange mailbox full warning prevents sending outgoing emails",
+    "description": "My Exchange email account has exceeded the 49.5 GB quota limit. System rejects all outgoing mail attempts until mailbox size is reduced.",
+    "expected_category": "EMAIL",
+    "expected_subcategory": "Mailbox Quota",
+    "expected_priority": "MEDIUM"
+  },
+  {
+    "test_id": 10,
+    "title": "Unable to reset domain password using self-service password reset portal",
+    "description": "My network domain password expired today. The self-service portal returns an authorization error when submitting a new password. Need manual administrator reset.",
+    "expected_category": "PASSWORD",
+    "expected_subcategory": "Password Reset",
+    "expected_priority": "MEDIUM"
+  }
+]

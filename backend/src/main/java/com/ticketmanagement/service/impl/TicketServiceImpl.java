@@ -98,6 +98,7 @@ public class TicketServiceImpl implements TicketService {
         ticket.setSlaDueAt(calculateSlaDueAt(LocalDateTime.now(), ticket.getPriority()));
 
         ticket = ticketRepository.save(ticket);
+        log.info("[TicketService] Ticket created: {}", ticket.getId());
         aiAssistanceService.indexTicket(ticket);
 
         // Master Incident Escalation logic
@@ -130,8 +131,8 @@ public class TicketServiceImpl implements TicketService {
 
                     logHistory(masterTicket,
                             "Escalated to Master Incident (" + duplicateCount
-                                    + " duplicates reported). Priority bumped from " + oldPriority + " to "
-                                    + newPriority + ". SLA recalculated.",
+                                     + " duplicates reported). Priority bumped from " + oldPriority + " to "
+                                     + newPriority + ". SLA recalculated.",
                             currentUser);
                 }
                 ticketRepository.save(masterTicket);
@@ -153,7 +154,71 @@ public class TicketServiceImpl implements TicketService {
 
         logHistory(ticket, historyMessage, currentUser);
 
+        // ── STEP 3: ResolutionContext Preparation for downstream Resolution Agent ──
+        boolean kbSolutionFound = ticket.getKnowledgeDocId() != null
+                || (ticket.getKnowledgeSimilarity() != null && ticket.getKnowledgeSimilarity() >= 0.80)
+                || (ticket.getKnowledgeSolution() != null && !ticket.getKnowledgeSolution().isEmpty());
+        boolean kbSolutionFailed = Boolean.TRUE.equals(ticket.getForceCreate())
+                && (kbSolutionFound || ticket.getKnowledgeSolution() != null);
+        boolean kbSolutionRelevant = kbSolutionFound && !kbSolutionFailed;
+
+        com.ticketmanagement.dto.ResolutionContext context = com.ticketmanagement.dto.ResolutionContext.builder()
+                .ticketId(ticket.getId())
+                .issue(ticket.getDescription())
+                .category(ticket.getCategory() != null ? formatEnumString(ticket.getCategory().name()) : null)
+                .priority(ticket.getPriority() != null ? formatEnumString(ticket.getPriority().name()) : null)
+                .knowledgeSolutionFound(kbSolutionFound)
+                .knowledgeSolutionRelevant(kbSolutionRelevant)
+                .similarityScore(ticket.getKnowledgeSimilarity())
+                .previousResolution(ticket.getKnowledgeSolution())
+                .previousResolutionFailed(kbSolutionFailed)
+                .build();
+
+        log.info("[ResolutionContext] Preparing ResolutionContext for ticket: {}", ticket.getId());
+        log.info("[ResolutionContext] Knowledge solution found: {}", context.isKnowledgeSolutionFound());
+        log.info("[ResolutionContext] Knowledge solution relevant: {}", context.isKnowledgeSolutionRelevant());
+        log.info("[ResolutionContext] Similarity score: {}", context.getSimilarityScore());
+        log.info("[ResolutionContext] ResolutionContext prepared successfully.");
+
+        ticket.setResolutionContext(context);
+
+        com.ticketmanagement.dto.ResolutionResultDto resolutionResult = aiAssistanceService.resolveTicket(context);
+        ticket.setResolutionResult(resolutionResult);
+
         return dtoMapper.toTicketDto(ticket);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public com.ticketmanagement.dto.ResolutionResultDto resolveTicket(Long ticketId) {
+        Ticket ticket = ticketRepository.findById(ticketId)
+                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
+
+        boolean kbFound = ticket.getKnowledgeDocId() != null
+                || (ticket.getKnowledgeSimilarity() != null && ticket.getKnowledgeSimilarity() >= 0.80)
+                || (ticket.getKnowledgeSolution() != null && !ticket.getKnowledgeSolution().isEmpty());
+        boolean kbFailed = Boolean.TRUE.equals(ticket.getForceCreate())
+                && (kbFound || ticket.getKnowledgeSolution() != null);
+        boolean kbRelevant = kbFound && !kbFailed;
+
+        com.ticketmanagement.dto.ResolutionContext context = com.ticketmanagement.dto.ResolutionContext.builder()
+                .ticketId(ticket.getId())
+                .issue(ticket.getDescription())
+                .category(ticket.getCategory() != null ? formatEnumString(ticket.getCategory().name()) : null)
+                .priority(ticket.getPriority() != null ? formatEnumString(ticket.getPriority().name()) : null)
+                .knowledgeSolutionFound(kbFound)
+                .knowledgeSolutionRelevant(kbRelevant)
+                .similarityScore(ticket.getKnowledgeSimilarity())
+                .previousResolution(ticket.getKnowledgeSolution())
+                .previousResolutionFailed(kbFailed)
+                .build();
+
+        return aiAssistanceService.resolveTicket(context);
+    }
+
+    private String formatEnumString(String str) {
+        if (str == null || str.isEmpty()) return str;
+        return str.substring(0, 1).toUpperCase() + str.substring(1).toLowerCase();
     }
 
     private Priority bumpPriority(Priority priority) {
@@ -212,6 +277,13 @@ public class TicketServiceImpl implements TicketService {
         if (currentUser.getRole().name().equals("EMPLOYEE")
                 && !ticket.getCreatedBy().getId().equals(currentUser.getId())) {
             throw new AccessDeniedException("You can only view your own tickets");
+        }
+
+        try {
+            com.ticketmanagement.dto.ResolutionResultDto resolutionResult = resolveTicket(id);
+            ticket.setResolutionResult(resolutionResult);
+        } catch (Exception e) {
+            log.warn("[TicketService] Could not resolve ticket #{}: {}", id, e.getMessage());
         }
 
         return dtoMapper.toTicketDto(ticket);

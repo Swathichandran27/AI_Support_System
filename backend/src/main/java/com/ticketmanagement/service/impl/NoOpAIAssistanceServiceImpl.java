@@ -24,4 +24,17 @@ public class NoOpAIAssistanceServiceImpl implements AIAssistanceService {
         // to provide a resolution suggestion.
         return "AI Suggestion not yet available.";
     }
+
+    @Override
+    public com.ticketmanagement.dto.ResolutionResultDto resolveTicket(com.ticketmanagement.dto.ResolutionContext context) {
+        return com.ticketmanagement.dto.ResolutionResultDto.builder()
+                .ticketId(context != null ? context.getTicketId() : null)
+                .decision("REQUIRES_HUMAN_REVIEW")
+                .riskLevel("UNKNOWN")
+                .automationAllowed(false)
+                .requiresApproval(true)
+                .status("HUMAN_REVIEW_REQUIRED")
+                .reason("NoOp AI Assistance Service enabled.")
+                .build();
+    }
 }

@@ -17,6 +17,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { ticketService } from '../../services/ticketService';
+import AiResolutionCard from '../../components/AiResolutionCard';
 
 // Status Badge Component
 const StatusBadge = ({ status }) => {
@@ -124,6 +125,9 @@ const TicketDetails = () => {
 
   const [ticket, setTicket] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [resolutionResult, setResolutionResult] = useState(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState(null);
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState('comments');
@@ -137,11 +141,35 @@ const TicketDetails = () => {
       setLoading(true);
       const data = await ticketService.getById(id);
       setTicket(data);
+      if (data.resolutionResult) {
+        setResolutionResult(data.resolutionResult);
+      } else {
+        fetchAiRecommendation(id);
+      }
     } catch (err) {
       showNotification(err.message || 'Failed to fetch ticket', 'error');
       navigate('/tickets/my');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchAiRecommendation = async (ticketId) => {
+    try {
+      setAiLoading(true);
+      setAiError(null);
+      const rec = await ticketService.getResolutionRecommendation(ticketId);
+      if (rec && rec.error) {
+        setAiError(rec.error);
+        setResolutionResult(rec);
+      } else {
+        setResolutionResult(rec);
+      }
+    } catch (e) {
+      console.warn('Failed to fetch AI resolution recommendation:', e);
+      setAiError(e.message || 'AI Resolution Service unavailable.');
+    } finally {
+      setAiLoading(false);
     }
   };
 
@@ -241,6 +269,13 @@ const TicketDetails = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Column - Main Content */}
           <div className="lg:col-span-2 space-y-6">
+            {/* AI Resolution Recommendation Component */}
+            <AiResolutionCard
+              resolutionResult={resolutionResult || ticket.resolutionResult}
+              loading={aiLoading}
+              error={aiError}
+            />
+
             {/* Description Card */}
             <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-6">
               {ticket.needsHumanReview && (
