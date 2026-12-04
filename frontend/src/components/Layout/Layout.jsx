@@ -13,9 +13,12 @@ import {
   ChartBarIcon,
   WrenchScrewdriverIcon,
   UserCircleIcon,
+  BookOpenIcon,
 } from '@heroicons/react/24/outline';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
+
+import { notificationService } from '../../services/notificationService';
 
 const Layout = ({ children }) => {
   const { user, logout } = useAuth();
@@ -31,20 +34,20 @@ const Layout = ({ children }) => {
     if (isSupportEngineer) {
       return [
         { name: 'Dashboard', icon: WrenchScrewdriverIcon, href: '/support-dashboard' },
-        { name: 'Support Queue', icon: QueueListIcon, href: '/tickets/queue' },
         { name: 'My Tickets', icon: TicketIcon, href: '/tickets/my' },
-        { name: 'Team Overview', icon: UserGroupIcon, href: '/team' },
+        { name: 'Notifications', icon: BellIcon, href: '/notifications' },
+        { name: 'Knowledge Base', icon: BookOpenIcon, href: '/knowledge-base' },
         { name: 'Analytics', icon: ChartBarIcon, href: '/analytics' },
         { name: 'Profile', icon: UserCircleIcon, href: '/profile' },
       ];
     }
     
-    // Employee navigation
+    // Employee navigation (EXACTLY AS BEFORE)
     return [
       { name: 'Dashboard', icon: HomeIcon, href: '/dashboard' },
       { name: 'My Tickets', icon: TicketIcon, href: '/tickets/my' },
       { name: 'Create Ticket', icon: PlusCircleIcon, href: '/tickets/create' },
-      { name: 'Team Overview', icon: UserGroupIcon, href: '/team' },
+      { name: 'Notifications', icon: BellIcon, href: '/notifications' },
       { name: 'Profile', icon: UserCircleIcon, href: '/profile' },
     ];
   };
@@ -187,9 +190,12 @@ const Layout = ({ children }) => {
             </div>
 
             <div className="flex items-center gap-3">
-              <button className="relative p-2 rounded-lg hover:bg-white/10 transition-colors">
+              <button
+                onClick={() => navigate('/notifications')}
+                className="p-2 rounded-lg hover:bg-white/10 transition-colors flex items-center gap-1.5"
+                title="Notifications"
+              >
                 <BellIcon className="w-5 h-5 text-white/60 hover:text-white/80" />
-                <span className="absolute top-1 right-1 w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
               </button>
               <div className="hidden sm:flex items-center gap-3">
                 <div className="w-px h-6 bg-white/10" />

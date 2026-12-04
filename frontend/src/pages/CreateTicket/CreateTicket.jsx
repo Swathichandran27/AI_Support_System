@@ -11,6 +11,8 @@ import {
 } from '@heroicons/react/24/outline';
 import { ticketService } from '../../services/ticketService';
 import { useNotification } from '../../context/NotificationContext';
+import { notificationService } from '../../services/notificationService';
+import { getDisplayTicketId } from '../../utils/ticketUtils';
 
 const CATEGORIES = ['Network', 'Hardware', 'Software', 'Email', 'VPN', 'Password', 'Other'];
 const PRIORITIES = ['Low', 'Medium', 'High', 'Critical'];
@@ -19,7 +21,6 @@ const CreateTicket = () => {
   const navigate = useNavigate();
   const { showNotification } = useNotification();
   const [loading, setLoading] = useState(false);
-  const [fileName, setFileName] = useState('');
 
   // AI predictions state
   const [aiSuggestedCategory, setAiSuggestedCategory] = useState('');
@@ -91,13 +92,6 @@ const CreateTicket = () => {
     return () => clearTimeout(timer);
   }, [titleVal, descriptionVal]);
 
-  const handleFileChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      setFileName(file.name);
-    }
-  };
-
   const applyAiCategory = () => {
     if (aiSuggestedCategory) {
       setValue('category', aiSuggestedCategory, { shouldValidate: true });
@@ -114,7 +108,6 @@ const CreateTicket = () => {
 
   const handleResetForm = () => {
     reset();
-    setFileName('');
     setAiSuggestedCategory('');
     setAiSuggestedPriority('');
     setAiDuplicateAlert(false);
@@ -132,7 +125,6 @@ const CreateTicket = () => {
         description: data.description,
         category: finalCat,
         priority: finalPri,
-        attachmentName: fileName || null,
       };
 
       const similarResponse = await ticketService.checkSimilar(ticketPayload);
@@ -169,6 +161,14 @@ const CreateTicket = () => {
         showNotification('Knowledge base solution found! Please review before creating a ticket.', 'info');
       } else {
         showNotification('Ticket submitted successfully!', 'success');
+        if (response && response.id) {
+          notificationService.add({
+            type: 'TICKET_CREATED',
+            title: '🎫 Ticket Created',
+            message: `Your ticket ${getDisplayTicketId(response)} was created successfully.`,
+            ticketId: response.id
+          });
+        }
         navigate('/tickets/my');
       }
     } catch (err) {
@@ -287,27 +287,7 @@ const CreateTicket = () => {
                     </div>
                   </div>
 
-                  {/* File Upload */}
-                  <div>
-                    <label className="block text-sm font-medium text-white/60 mb-1.5">
-                      Attachment (Optional)
-                    </label>
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <label className="flex items-center gap-2 px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
-                        <CloudArrowUpIcon className="w-5 h-5" />
-                        <span>Choose File</span>
-                        <input
-                          type="file"
-                          hidden
-                          onChange={handleFileChange}
-                          accept=".pdf,.png,.jpg,.jpeg,.txt,.log,.zip"
-                        />
-                      </label>
-                      <span className="text-sm text-white/40">
-                        {fileName || 'No file chosen (Max: 5MB)'}
-                      </span>
-                    </div>
-                  </div>
+
 
                   <div className="border-t border-white/10 pt-4 flex flex-col sm:flex-row justify-end gap-3">
                     <button

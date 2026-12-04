@@ -1,0 +1,31 @@
+{
+  "analysis_agent": {
+    "triage_accuracy": "97.50% (39/40)",
+    "triage_correct": 39,
+    "triage_total": 40,
+    "duplicate_detection_accuracy": "100.00% (40/40)",
+    "duplicate_correct": 40,
+    "duplicate_total": 40
+  },
+  "routing_agent": {
+    "routing_accuracy": "100.00% (40/40)",
+    "routing_correct": 40,
+    "routing_total": 40
+  },
+  "resolution_agent": {
+    "resolution_time_reduction": "99.64% (Avg Agent: 10.43s, Avg Baseline: 2910.00s, N=40)",
+    "resolution_time_reduction_percent": 99.64,
+    "average_baseline_time_seconds": 2910.0,
+    "average_agent_time_seconds": 10.43,
+    "resolution_time_valid_cases": 40,
+    "manual_intervention_rate": "25.00% (10/40)",
+    "manual_intervention_count": 10,
+    "manual_intervention_total": 40,
+    "auto_resolution_rate": "75.00% (30/40)",
+    "auto_resolution_count": 30,
+    "auto_resolution_total": 40,
+    "safety_violations": "0/40",
+    "safety_violations_count": 0,
+    "safety_violations_total": 40
+  }
+}

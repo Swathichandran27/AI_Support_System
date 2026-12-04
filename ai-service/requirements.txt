@@ -6,3 +6,4 @@ torch
 pydantic
 google-genai
 python-dotenv
+groq

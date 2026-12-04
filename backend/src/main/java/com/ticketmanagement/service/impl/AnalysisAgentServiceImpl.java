@@ -58,6 +58,50 @@ public class AnalysisAgentServiceImpl implements AIAssistanceService {
     }
 
     @Override
+    public com.ticketmanagement.dto.RoutingResultDto routeTicket(com.ticketmanagement.dto.RoutingContextRequest request) {
+        String url = aiServiceUrl + "/routeTicket";
+        try {
+            log.info("[AnalysisAgent] Calling Routing Agent at {}", url);
+            ResponseEntity<com.ticketmanagement.dto.RoutingResultDto> response = restTemplate.postForEntity(
+                    url, request, com.ticketmanagement.dto.RoutingResultDto.class);
+            com.ticketmanagement.dto.RoutingResultDto result = response.getBody();
+            if (result != null) {
+                log.info("[AnalysisAgent] Routing Agent response for ticket #{}: decision={}, team={}, status={}",
+                        result.getTicketId(), result.getRoutingDecision(), result.getAssignedTeam(), result.getAssignmentStatus());
+            }
+            return result;
+        } catch (Exception e) {
+            log.error("[AnalysisAgent] Failed to call Routing Agent at {}: {}", url, e.getMessage());
+            return com.ticketmanagement.dto.RoutingResultDto.builder()
+                    .ticketId(request != null ? request.getTicketId() : null)
+                    .assignedTeam("General IT Support")
+                    .routingDecision("ROUTING_FAILED")
+                    .assignmentStatus("NOT_ASSIGNED")
+                    .requiresEscalation(false)
+                    .reason("AI Routing Service unavailable: " + e.getMessage())
+                    .build();
+        }
+    }
+
+    @Override
+    public com.ticketmanagement.dto.RoutingConfirmationDto notifyRouting(com.ticketmanagement.dto.RoutingResultDto routingResult) {
+        String url = aiServiceUrl + "/notifyRouting";
+        try {
+            log.info("[AnalysisAgent] Calling Notification Service at {}", url);
+            ResponseEntity<com.ticketmanagement.dto.RoutingConfirmationDto> response = restTemplate.postForEntity(
+                    url, routingResult, com.ticketmanagement.dto.RoutingConfirmationDto.class);
+            return response.getBody();
+        } catch (Exception e) {
+            log.error("[AnalysisAgent] Failed to call Notification Service at {}: {}", url, e.getMessage());
+            return com.ticketmanagement.dto.RoutingConfirmationDto.builder()
+                    .ticketId(routingResult != null ? routingResult.getTicketId() : null)
+                    .routingConfirmation(java.util.Map.of("status", "NOT_ASSIGNED"))
+                    .notification(java.util.Map.of("notificationStatus", "NOT_SENT"))
+                    .build();
+        }
+    }
+
+    @Override
     public void predictCategoryAndPriority(Ticket ticket) {
         String url = aiServiceUrl + "/analyzeTicket";
 

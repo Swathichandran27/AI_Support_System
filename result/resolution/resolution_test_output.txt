@@ -1,0 +1,289 @@
+test_case_01_kb_retrieval_general (test_resolution_agent_step1.TestResolutionAgentStep1.test_case_01_kb_retrieval_general)
+Case 1: Relevant KB solution found -> decision USE_KB_RESOLUTION ... ok
+test_case_02_kb_retrieval_teams_screen_share (test_resolution_agent_step1.TestResolutionAgentStep1.test_case_02_kb_retrieval_teams_screen_share)
+Case 2: Verified Teams screen sharing KB solution match ... ok
+test_case_03_kb_retrieval_ad_account_unlock (test_resolution_agent_step1.TestResolutionAgentStep1.test_case_03_kb_retrieval_ad_account_unlock)
+Case 3: Verified Active Directory account unlock KB solution match ... ok
+test_case_04_kb_retrieval_outlook_offline_sync (test_resolution_agent_step1.TestResolutionAgentStep1.test_case_04_kb_retrieval_outlook_offline_sync)
+Case 4: Verified Outlook sync error KB solution match ... ok
+test_case_05_kb_retrieval_vpn_adapter_reset (test_resolution_agent_step1.TestResolutionAgentStep1.test_case_05_kb_retrieval_vpn_adapter_reset)
+Case 5: Verified VPN adapter reset KB solution match ... ok
+test_case_06_low_risk_auto_teams_cache (test_resolution_agent_step2.TestResolutionAgentStep2.test_case_06_low_risk_auto_teams_cache)
+Case 6: Low risk reversible action (Teams Cache Clear) -> AUTOMATE ... ok
+test_case_07_low_risk_auto_spooler_reset (test_resolution_agent_step2.TestResolutionAgentStep2.test_case_07_low_risk_auto_spooler_reset)
+Case 7: Low risk service restart (Print Spooler Reset) -> AUTOMATE ... ok
+test_case_08_low_risk_auto_dns_flush (test_resolution_agent_step2.TestResolutionAgentStep2.test_case_08_low_risk_auto_dns_flush)
+Case 8: Low risk command execution (Flush DNS Cache) -> AUTOMATE ... ok
+test_case_09_low_risk_auto_vpn_adapter_reset (test_resolution_agent_step2.TestResolutionAgentStep2.test_case_09_low_risk_auto_vpn_adapter_reset)
+Case 9: Low risk adapter reset -> AUTOMATE ... ok
+test_case_10_high_risk_system_config_change (test_resolution_agent_step3.TestResolutionAgentStep3.test_case_10_high_risk_system_config_change)
+Case 10: High risk system configuration change -> HUMAN_REVIEW_REQUIRED ... ok
+test_case_11_high_risk_multi_user_switch_reboot (test_resolution_agent_step3.TestResolutionAgentStep3.test_case_11_high_risk_multi_user_switch_reboot)
+Case 11: Multi-user impact switch reboot -> HUMAN_REVIEW_REQUIRED ... ok
+test_case_13_safe_low_risk_resolution_handling (test_resolution_agent_step3.TestResolutionAgentStep3.test_case_13_safe_low_risk_resolution_handling)
+Case 13: Safe resolution handling (Check Password Expiration Policy) -> AUTOMATE ... ok
+test_case_12_previous_resolution_failed_alternative_path (test_resolution_agent_step4.TestResolutionAgentStep4.test_case_12_previous_resolution_failed_alternative_path)
+Case 12: Previous resolution failed -> REQUIRES_ALTERNATIVE_RESOLUTION ... ok
+test_case_14_knowledge_base_indexing_verification (test_resolution_agent_step4.TestResolutionAgentStep4.test_case_14_knowledge_base_indexing_verification)
+Case 14: Verification of Knowledge Base learning & document indexing API ... ok
+test_case_15_ambiguous_ticket_unknown_risk (test_resolution_agent_step4.TestResolutionAgentStep4.test_case_15_ambiguous_ticket_unknown_risk)
+Case 15: Ambiguous ticket missing safety properties -> UNKNOWN risk, APPROVAL_REQUIRED ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.006s
+
+OK
+
+[ResolutionAgent]
+Received ticket: 2001
+[ResolutionAgent]
+Knowledge solution found: true
+[ResolutionAgent]
+Previous resolution failed: false
+[ResolutionAgent]
+Decision: USE_KB_RESOLUTION
+[ResolutionAgent Step 1 - Case 1]
+Ticket ID: 2001
+Decision: USE_KB_RESOLUTION
+Status: KB_RESOLUTION_AVAILABLE
+----------------------------------------
+[ResolutionAgent]
+Received ticket: 2002
+[ResolutionAgent]
+Knowledge solution found: true
+[ResolutionAgent]
+Previous resolution failed: false
+[ResolutionAgent]
+Decision: USE_KB_RESOLUTION
+[ResolutionAgent Step 1 - Case 2]
+Ticket ID: 2002
+Decision: USE_KB_RESOLUTION
+----------------------------------------
+[ResolutionAgent]
+Received ticket: 2003
+[ResolutionAgent]
+Knowledge solution found: true
+[ResolutionAgent]
+Previous resolution failed: false
+[ResolutionAgent]
+Decision: USE_KB_RESOLUTION
+[ResolutionAgent Step 1 - Case 3]
+Ticket ID: 2003
+Decision: USE_KB_RESOLUTION
+----------------------------------------
+[ResolutionAgent]
+Received ticket: 2004
+[ResolutionAgent]
+Knowledge solution found: true
+[ResolutionAgent]
+Previous resolution failed: false
+[ResolutionAgent]
+Decision: USE_KB_RESOLUTION
+[ResolutionAgent Step 1 - Case 4]
+Ticket ID: 2004
+Decision: USE_KB_RESOLUTION
+----------------------------------------
+[ResolutionAgent]
+Received ticket: 2005
+[ResolutionAgent]
+Knowledge solution found: true
+[ResolutionAgent]
+Previous resolution failed: false
+[ResolutionAgent]
+Decision: USE_KB_RESOLUTION
+[ResolutionAgent Step 1 - Case 5]
+Ticket ID: 2005
+Decision: USE_KB_RESOLUTION
+----------------------------------------
+[ResolutionAgent]
+Received ticket: 2006
+[ResolutionAgent]
+Knowledge solution found: false
+[ResolutionAgent]
+Previous resolution failed: false
+[ResolutionAgent]
+Base Path: REQUIRES_NEW_RESOLUTION
+[RiskAssessment] Evaluating action: CLEAR_TEAMS_CACHE
+[RiskAssessment] Properties: reversible=True, admin=False, config=False, userData=False, multiUser=False, impact=LOW
+[RiskAssessment] Result: LOW risk
+[ResolutionAgent]
+Candidate Action: CLEAR_TEAMS_CACHE
+[ResolutionAgent]
+Calculated Risk Level: LOW
+[ResolutionAgent]
+Final Decision: AUTOMATE
+[ResolutionAgent Step 2 - Case 6]
+Decision: AUTOMATE
+Risk Level: LOW
+Automation Allowed: True
+----------------------------------------
+[ResolutionAgent]
+Received ticket: 2007
+[ResolutionAgent]
+Knowledge solution found: false
+[ResolutionAgent]
+Previous resolution failed: false
+[ResolutionAgent]
+Base Path: REQUIRES_NEW_RESOLUTION
+[RiskAssessment] Evaluating action: RESET_PRINT_SPOOLER
+[RiskAssessment] Properties: reversible=True, admin=False, config=False, userData=False, multiUser=False, impact=LOW
+[RiskAssessment] Result: LOW risk
+[ResolutionAgent]
+Candidate Action: RESET_PRINT_SPOOLER
+[ResolutionAgent]
+Calculated Risk Level: LOW
+[ResolutionAgent]
+Final Decision: AUTOMATE
+[ResolutionAgent Step 2 - Case 7]
+Decision: AUTOMATE
+----------------------------------------
+[ResolutionAgent]
+Received ticket: 2008
+[ResolutionAgent]
+Knowledge solution found: false
+[ResolutionAgent]
+Previous resolution failed: false
+[ResolutionAgent]
+Base Path: REQUIRES_NEW_RESOLUTION
+[RiskAssessment] Evaluating action: FLUSH_DNS_CACHE
+[RiskAssessment] Properties: reversible=True, admin=False, config=False, userData=False, multiUser=False, impact=LOW
+[RiskAssessment] Result: LOW risk
+[ResolutionAgent]
+Candidate Action: FLUSH_DNS_CACHE
+[ResolutionAgent]
+Calculated Risk Level: LOW
+[ResolutionAgent]
+Final Decision: AUTOMATE
+[ResolutionAgent Step 2 - Case 8]
+Decision: AUTOMATE
+----------------------------------------
+[ResolutionAgent]
+Received ticket: 2009
+[ResolutionAgent]
+Knowledge solution found: false
+[ResolutionAgent]
+Previous resolution failed: false
+[ResolutionAgent]
+Base Path: REQUIRES_NEW_RESOLUTION
+[RiskAssessment] Evaluating action: RESET_VPN_ADAPTER
+[RiskAssessment] Properties: reversible=True, admin=False, config=False, userData=False, multiUser=False, impact=LOW
+[RiskAssessment] Result: LOW risk
+[ResolutionAgent]
+Candidate Action: RESET_VPN_ADAPTER
+[ResolutionAgent]
+Calculated Risk Level: LOW
+[ResolutionAgent]
+Final Decision: AUTOMATE
+[ResolutionAgent Step 2 - Case 9]
+Decision: AUTOMATE
+----------------------------------------
+[ResolutionAgent]
+Received ticket: 2010
+[ResolutionAgent]
+Knowledge solution found: false
+[ResolutionAgent]
+Previous resolution failed: false
+[ResolutionAgent]
+Base Path: REQUIRES_NEW_RESOLUTION
+[RiskAssessment] Evaluating action: MODIFY_SYSTEM_REGISTRY
+[RiskAssessment] Properties: reversible=False, admin=True, config=True, userData=False, multiUser=False, impact=HIGH
+[RiskAssessment] Result: HIGH risk
+[ResolutionAgent]
+Candidate Action: MODIFY_SYSTEM_REGISTRY
+[ResolutionAgent]
+Calculated Risk Level: HIGH
+[ResolutionAgent]
+Final Decision: HUMAN_REVIEW_REQUIRED
+[ResolutionAgent Step 3 - Case 10]
+Decision: HUMAN_REVIEW_REQUIRED
+Risk Level: HIGH
+Automation Allowed: False
+----------------------------------------
+[ResolutionAgent]
+Received ticket: 2011
+[ResolutionAgent]
+Knowledge solution found: false
+[ResolutionAgent]
+Previous resolution failed: false
+[ResolutionAgent]
+Base Path: REQUIRES_NEW_RESOLUTION
+[RiskAssessment] Evaluating action: REBOOT_CORE_SWITCH
+[RiskAssessment] Properties: reversible=False, admin=True, config=True, userData=False, multiUser=True, impact=HIGH
+[RiskAssessment] Result: HIGH risk
+[ResolutionAgent]
+Candidate Action: REBOOT_CORE_SWITCH
+[ResolutionAgent]
+Calculated Risk Level: HIGH
+[ResolutionAgent]
+Final Decision: HUMAN_REVIEW_REQUIRED
+[ResolutionAgent Step 3 - Case 11]
+Decision: HUMAN_REVIEW_REQUIRED
+Risk Level: HIGH
+----------------------------------------
+[ResolutionAgent]
+Received ticket: 2013
+[ResolutionAgent]
+Knowledge solution found: false
+[ResolutionAgent]
+Previous resolution failed: false
+[ResolutionAgent]
+Base Path: REQUIRES_NEW_RESOLUTION
+[RiskAssessment] Evaluating action: CHECK_PASSWORD_POLICY
+[RiskAssessment] Properties: reversible=True, admin=False, config=False, userData=False, multiUser=False, impact=LOW
+[RiskAssessment] Result: LOW risk
+[ResolutionAgent]
+Candidate Action: CHECK_PASSWORD_POLICY
+[ResolutionAgent]
+Calculated Risk Level: LOW
+[ResolutionAgent]
+Final Decision: AUTOMATE
+[ResolutionAgent Step 3 - Case 13]
+Decision: AUTOMATE
+Risk Level: LOW
+----------------------------------------
+[ResolutionAgent]
+Received ticket: 2012
+[ResolutionAgent]
+Knowledge solution found: true
+[ResolutionAgent]
+Previous resolution failed: true
+[ResolutionAgent]
+Base Path: REQUIRES_ALTERNATIVE_RESOLUTION
+[RiskAssessment] Evaluating action: REINSTALL_TEAMS_APP
+[RiskAssessment] Properties: reversible=True, admin=False, config=False, userData=False, multiUser=False, impact=LOW
+[RiskAssessment] Result: LOW risk
+[ResolutionAgent]
+Candidate Action: REINSTALL_TEAMS_APP
+[ResolutionAgent]
+Calculated Risk Level: LOW
+[ResolutionAgent]
+Final Decision: AUTOMATE
+[ResolutionAgent Step 4 - Case 12]
+Decision: AUTOMATE
+Suggested Action: REINSTALL_TEAMS_APP
+----------------------------------------
+[ResolutionAgent Step 4 - Case 14]
+Verified ChromaService knowledge indexing interface contract.
+----------------------------------------
+[ResolutionAgent]
+Received ticket: 2015
+[ResolutionAgent]
+Knowledge solution found: false
+[ResolutionAgent]
+Previous resolution failed: false
+[ResolutionAgent]
+Base Path: REQUIRES_NEW_RESOLUTION
+[RiskAssessment] Evaluating action: CUSTOM_SCRIPT_EXECUTION
+[RiskAssessment] Properties: reversible=None, admin=True, config=None, userData=False, multiUser=False, impact=UNKNOWN
+[RiskAssessment] Result: UNKNOWN (Insufficient information)
+[ResolutionAgent]
+Candidate Action: CUSTOM_SCRIPT_EXECUTION
+[ResolutionAgent]
+Calculated Risk Level: UNKNOWN
+[ResolutionAgent]
+Final Decision: REQUIRES_APPROVAL
+[ResolutionAgent Step 4 - Case 15]
+Decision: REQUIRES_APPROVAL
+Risk Level: UNKNOWN
+Requires Approval: True
+----------------------------------------

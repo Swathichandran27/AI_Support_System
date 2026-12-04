@@ -4,6 +4,7 @@ import com.ticketmanagement.dto.TicketCreateRequest;
 import com.ticketmanagement.dto.TicketDto;
 import com.ticketmanagement.entity.Category;
 import com.ticketmanagement.entity.Priority;
+import com.ticketmanagement.entity.Role;
 import com.ticketmanagement.entity.Status;
 import com.ticketmanagement.entity.Ticket;
 import com.ticketmanagement.entity.TicketHistory;
@@ -101,30 +102,30 @@ public class TicketServiceImpl implements TicketService {
         log.info("[TicketService] Ticket created: {}", ticket.getId());
         aiAssistanceService.indexTicket(ticket);
 
-        // Master Incident Escalation logic
-        if (Boolean.TRUE.equals(ticket.getIsDuplicate()) && ticket.getDuplicateOfTicketId() != null) {
-            Long masterId = ticket.getDuplicateOfTicketId();
-            ticketRepository.findById(masterId).ifPresent(masterTicket -> {
-                int newCount = (masterTicket.getAffectedUsersCount() != null ? masterTicket.getAffectedUsersCount() : 1)
-                        + 1;
-                masterTicket.setAffectedUsersCount(newCount);
+        // Master Incident Escalation & Root Master Linking logic
+        Long rawMasterId = ticket.getDuplicateOfTicketId();
+        if (rawMasterId == null) {
+            rawMasterId = ticket.getPossibleDuplicateOfTicketId();
+        }
+        if (rawMasterId != null) {
+            Long rootMasterId = resolveRootMasterId(rawMasterId);
+            if (Boolean.TRUE.equals(ticket.getIsDuplicate())) {
+                ticket.setDuplicateOfTicketId(rootMasterId);
+            }
+            ticketRepository.findById(rootMasterId).ifPresent(masterTicket -> {
+                masterTicket.setIsMasterIncident(true);
+                long duplicateCount = ticketRepository.countByDuplicateOfTicketId(rootMasterId);
+                masterTicket.setAffectedUsersCount((int) duplicateCount + 1);
 
-                long duplicateCount = ticketRepository.countByDuplicateOfTicketId(masterId);
-
-                // PRECEDENCE RULE: Ticket must NOT be pending human review, a possible
-                // duplicate, or an auto-duplicate
                 boolean isEligibleForMaster = !Boolean.TRUE.equals(masterTicket.getNeedsHumanReview())
                         && masterTicket.getPossibleDuplicateOfTicketId() == null
                         && !Boolean.TRUE.equals(masterTicket.getIsDuplicate());
 
-                if (duplicateCount >= 3 && !Boolean.TRUE.equals(masterTicket.getIsMasterIncident())
-                        && isEligibleForMaster) {
-                    masterTicket.setIsMasterIncident(true);
+                if (duplicateCount >= 3 && isEligibleForMaster) {
                     Priority oldPriority = masterTicket.getPriority();
                     Priority newPriority = bumpPriority(oldPriority);
                     masterTicket.setPriority(newPriority);
 
-                    // Recalculate SLA due time for master ticket upon priority escalation
                     LocalDateTime baseTime = masterTicket.getCreatedAt() != null ? masterTicket.getCreatedAt()
                             : LocalDateTime.now();
                     masterTicket.setSlaDueAt(calculateSlaDueAt(baseTime, newPriority));
@@ -185,7 +186,81 @@ public class TicketServiceImpl implements TicketService {
         com.ticketmanagement.dto.ResolutionResultDto resolutionResult = aiAssistanceService.resolveTicket(context);
         ticket.setResolutionResult(resolutionResult);
 
+        // ── STEP 4: Routing Agent Orchestration ──
+        if (resolutionResult != null && Boolean.TRUE.equals(resolutionResult.getAutomationAllowed())
+                && "RESOLVED_AUTOMATICALLY".equals(resolutionResult.getDecision())) {
+            ticket.setStatus(Status.RESOLVED);
+            ticketRepository.save(ticket);
+            logHistory(ticket, "Automatically Resolved by Agent 4", currentUser);
+        } else {
+            processRoutingForTicket(ticket);
+        }
+
         return dtoMapper.toTicketDto(ticket);
+    }
+
+    @Override
+    @Transactional
+    public TicketDto runRouting(Long ticketId) {
+        Ticket ticket = ticketRepository.findById(ticketId)
+                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
+
+        processRoutingForTicket(ticket);
+        return dtoMapper.toTicketDto(ticket);
+    }
+
+    private void processRoutingForTicket(Ticket ticket) {
+        if (ticket == null || ticket.getId() == null) return;
+
+        // CASE 4: Ticket already assigned -> do not overwrite assignedTo
+        if (ticket.getAssignedTo() != null) {
+            log.info("[TicketService] Ticket #{} is already assigned to {}. Skipping routing reassignment.",
+                    ticket.getId(), ticket.getAssignedTo().getName());
+            com.ticketmanagement.dto.RoutingResultDto existingRouting = com.ticketmanagement.dto.RoutingResultDto.builder()
+                    .ticketId(ticket.getId())
+                    .assignedTeam(ticket.getAssignedTo().getDepartment() != null ? ticket.getAssignedTo().getDepartment().getDepartmentName() : "General IT Support")
+                    .assignedEngineer(java.util.Map.of("engineerId", ticket.getAssignedTo().getId(), "name", ticket.getAssignedTo().getName()))
+                    .routingDecision("ALREADY_ASSIGNED")
+                    .assignmentStatus("UNCHANGED")
+                    .requiresEscalation(false)
+                    .reason("Ticket is already assigned to an engineer.")
+                    .build();
+            ticket.setRoutingResult(existingRouting);
+            return;
+        }
+
+        com.ticketmanagement.dto.RoutingContextRequest routingRequest = com.ticketmanagement.dto.RoutingContextRequest.builder()
+                .ticketId(ticket.getId())
+                .title(ticket.getTitle())
+                .description(ticket.getDescription())
+                .category(ticket.getCategory() != null ? ticket.getCategory().name() : "OTHER")
+                .priority(ticket.getPriority() != null ? ticket.getPriority().name() : "MEDIUM")
+                .executeAssignment(true)
+                .build();
+
+        com.ticketmanagement.dto.RoutingResultDto routingResult = aiAssistanceService.routeTicket(routingRequest);
+        ticket.setRoutingResult(routingResult);
+
+        if (routingResult != null) {
+            if ("ASSIGNED".equals(routingResult.getAssignmentStatus()) && (routingResult.getAssignedEngineer() != null || routingResult.getSelectedEngineer() != null)) {
+                java.util.Map<String, Object> engMap = routingResult.getAssignedEngineer() != null ? routingResult.getAssignedEngineer() : routingResult.getSelectedEngineer();
+                Object engIdObj = engMap.get("engineerId");
+                String engName = engMap.get("name") != null ? engMap.get("name").toString() : "Support Engineer";
+                Long engId = engIdObj != null ? ((Number) engIdObj).longValue() : 2L;
+
+                User engineer = userRepository.findById(engId)
+                        .or(() -> userRepository.findAll().stream().filter(u -> u.getRole() == Role.SUPPORT).findFirst())
+                        .orElseThrow(() -> new ResourceNotFoundException("No support engineer available in database"));
+
+                ticket.setAssignedTo(engineer);
+                ticket.setStatus(Status.ASSIGNED);
+                ticketRepository.save(ticket);
+                logHistory(ticket, "Auto-routed & Assigned to " + engineer.getName() + " (" + routingResult.getAssignedTeam() + ")", getAuthenticatedUser());
+            }
+
+            com.ticketmanagement.dto.RoutingConfirmationDto notification = aiAssistanceService.notifyRouting(routingResult);
+            ticket.setRoutingNotification(notification);
+        }
     }
 
     @Override
@@ -257,15 +332,52 @@ public class TicketServiceImpl implements TicketService {
         }
     }
 
+    private Long resolveRootMasterId(Long targetId) {
+        if (targetId == null) return null;
+        Ticket target = ticketRepository.findById(targetId).orElse(null);
+        if (target == null) return targetId;
+        if (target.getDuplicateOfTicketId() != null && !target.getDuplicateOfTicketId().equals(targetId)) {
+            return resolveRootMasterId(target.getDuplicateOfTicketId());
+        }
+        return target.getId();
+    }
+
+    private TicketDto enrichTicketDto(Ticket ticket) {
+        TicketDto dto = dtoMapper.toTicketDto(ticket);
+        if (dto == null) return null;
+
+        // Dynamic Affected Count & Linked Tickets for Master Ticket
+        java.util.List<Ticket> childTickets = ticketRepository.findByDuplicateOfTicketId(ticket.getId());
+        if (!childTickets.isEmpty()) {
+            dto.setIsMasterIncident(true);
+            dto.setAffectedUsersCount(childTickets.size() + 1);
+            dto.setLinkedTickets(childTickets.stream().map(dtoMapper::toTicketDto).toList());
+        } else if (Boolean.TRUE.equals(ticket.getIsMasterIncident())) {
+            dto.setAffectedUsersCount(1);
+        } else {
+            dto.setAffectedUsersCount(1);
+        }
+
+        // Master Ticket Title for Linked Duplicate
+        Long masterId = ticket.getDuplicateOfTicketId() != null ? ticket.getDuplicateOfTicketId() : ticket.getPossibleDuplicateOfTicketId();
+        if (masterId != null) {
+            ticketRepository.findById(masterId).ifPresent(master -> {
+                dto.setMasterTicketTitle(master.getTitle());
+            });
+        }
+
+        return dto;
+    }
+
     @Override
     public Page<TicketDto> getAllTickets(Pageable pageable) {
-        return ticketRepository.findAll(pageable).map(dtoMapper::toTicketDto);
+        return ticketRepository.findAll(pageable).map(this::enrichTicketDto);
     }
 
     @Override
     public Page<TicketDto> getMyTickets(Pageable pageable) {
         User currentUser = getAuthenticatedUser();
-        return ticketRepository.findByCreatedBy(currentUser, pageable).map(dtoMapper::toTicketDto);
+        return ticketRepository.findByCreatedBy(currentUser, pageable).map(this::enrichTicketDto);
     }
 
     @Override
@@ -286,7 +398,41 @@ public class TicketServiceImpl implements TicketService {
             log.warn("[TicketService] Could not resolve ticket #{}: {}", id, e.getMessage());
         }
 
-        return dtoMapper.toTicketDto(ticket);
+        return enrichTicketDto(ticket);
+    }
+
+    @Override
+    @Transactional
+    public TicketDto linkToMasterTicket(Long id, Long masterTicketId) {
+        Ticket ticket = ticketRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
+
+        Long rootMasterId = resolveRootMasterId(masterTicketId);
+        Ticket masterTicket = ticketRepository.findById(rootMasterId)
+                .orElseThrow(() -> new ResourceNotFoundException("Master Ticket not found"));
+
+        User currentUser = getAuthenticatedUser();
+
+        // Mark target as Master Incident
+        masterTicket.setIsMasterIncident(true);
+
+        // Mark ticket as confirmed duplicate of master
+        ticket.setIsDuplicate(true);
+        ticket.setDuplicateOfTicketId(rootMasterId);
+        ticket.setPossibleDuplicateOfTicketId(null);
+        ticket.setNeedsHumanReview(false);
+        ticket.setIsMasterIncident(false);
+
+        ticket = ticketRepository.save(ticket);
+
+        long duplicateCount = ticketRepository.countByDuplicateOfTicketId(rootMasterId);
+        masterTicket.setAffectedUsersCount((int) duplicateCount + 1);
+        ticketRepository.save(masterTicket);
+
+        logHistory(ticket, "Linked as duplicate to Master Ticket #" + rootMasterId, currentUser);
+        logHistory(masterTicket, "Ticket #" + ticket.getId() + " linked as duplicate.", currentUser);
+
+        return enrichTicketDto(ticket);
     }
 
     @Override
@@ -331,14 +477,33 @@ public class TicketServiceImpl implements TicketService {
         Ticket ticket = ticketRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
 
-        ticket.setResolutionNotes(notes);
+        String cleanNotes = notes != null ? notes.replaceAll("^\"|\"$", "").trim() : "";
+        if (cleanNotes.startsWith("{") && cleanNotes.contains("\"notes\"")) {
+            try {
+                com.fasterxml.jackson.databind.JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().readTree(cleanNotes);
+                if (node.has("notes")) {
+                    cleanNotes = node.get("notes").asText();
+                }
+            } catch (Exception e) {
+                log.warn("Could not parse JSON notes string: {}", e.getMessage());
+            }
+        }
+
+        ticket.setResolutionNotes(cleanNotes);
         ticket.setStatus(Status.RESOLVED);
         ticket = ticketRepository.save(ticket);
         logHistory(ticket, "Resolution notes added and marked as RESOLVED", getAuthenticatedUser());
 
-        resolveLinkedDuplicates(ticket, notes, getAuthenticatedUser());
+        // Index in Knowledge Base / ChromaDB for future AI retrieval
+        try {
+            aiAssistanceService.indexTicket(ticket);
+        } catch (Exception e) {
+            log.warn("Failed to index resolved ticket #{} in Knowledge Base: {}", id, e.getMessage());
+        }
 
-        return dtoMapper.toTicketDto(ticket);
+        resolveLinkedDuplicates(ticket, cleanNotes, getAuthenticatedUser());
+
+        return enrichTicketDto(ticket);
     }
 
     private void resolveLinkedDuplicates(Ticket masterTicket, String notes, User actor) {
@@ -385,38 +550,38 @@ public class TicketServiceImpl implements TicketService {
 
         if (Boolean.TRUE.equals(confirmed)) {
             // Path A: Confirmed as a duplicate of possibleDuplicateOfTicketId
-            Long targetMasterId = ticket.getPossibleDuplicateOfTicketId();
+            Long rawMasterId = ticket.getPossibleDuplicateOfTicketId();
+            if (rawMasterId == null) {
+                rawMasterId = ticket.getDuplicateOfTicketId();
+            }
+
+            Long targetMasterId = resolveRootMasterId(rawMasterId);
             if (targetMasterId == null) {
-                targetMasterId = ticket.getDuplicateOfTicketId();
+                targetMasterId = rawMasterId;
             }
 
             ticket.setIsDuplicate(true);
             ticket.setDuplicateOfTicketId(targetMasterId);
             ticket.setPossibleDuplicateOfTicketId(null);
             ticket.setNeedsHumanReview(false);
-            // Revoke master incident status if it was erroneously set
             ticket.setIsMasterIncident(false);
 
             ticket = ticketRepository.save(ticket);
             logHistory(ticket, "Duplicate Review Resolved: Confirmed as duplicate of Ticket #" + targetMasterId,
                     currentUser);
 
-            // Re-evaluate master escalation eligibility on target master ticket
             if (targetMasterId != null) {
                 final Long finalMasterId = targetMasterId;
                 ticketRepository.findById(finalMasterId).ifPresent(targetMaster -> {
-                    int newCount = (targetMaster.getAffectedUsersCount() != null ? targetMaster.getAffectedUsersCount()
-                            : 1) + 1;
-                    targetMaster.setAffectedUsersCount(newCount);
-
+                    targetMaster.setIsMasterIncident(true);
                     long dupCount = ticketRepository.countByDuplicateOfTicketId(finalMasterId);
+                    targetMaster.setAffectedUsersCount((int) dupCount + 1);
 
                     boolean isEligible = !Boolean.TRUE.equals(targetMaster.getNeedsHumanReview())
                             && targetMaster.getPossibleDuplicateOfTicketId() == null
                             && !Boolean.TRUE.equals(targetMaster.getIsDuplicate());
 
-                    if (dupCount >= 3 && !Boolean.TRUE.equals(targetMaster.getIsMasterIncident()) && isEligible) {
-                        targetMaster.setIsMasterIncident(true);
+                    if (dupCount >= 3 && isEligible) {
                         Priority oldPriority = targetMaster.getPriority();
                         Priority newPriority = bumpPriority(oldPriority);
                         targetMaster.setPriority(newPriority);

@@ -13,6 +13,8 @@ from services.classification_service import ClassificationService
 from services.duplicate_service import DuplicateService
 from services.resolution_service import ResolutionService
 from services.risk_assessment_service import RiskAssessmentService
+from services.routing_service import RoutingService
+from services.notification_service import NotificationService
 
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -32,6 +34,8 @@ classification_service = ClassificationService()
 duplicate_service = DuplicateService(embedding_service, chroma_service)
 resolution_service = ResolutionService()
 risk_assessment_service = RiskAssessmentService()
+routing_service = RoutingService()
+notification_service = NotificationService()
 
 
 class TextRequest(BaseModel):
@@ -74,6 +78,21 @@ class ActionContextRequest(BaseModel):
     affectsUserData: Optional[bool] = None
     affectsMultipleUsers: Optional[bool] = None
     serviceImpact: Optional[str] = "UNKNOWN"
+
+
+class RoutingContextRequest(BaseModel):
+    ticketId: Optional[int] = None
+    title: Optional[str] = None
+    description: Optional[str] = None
+    category: Optional[str] = None
+    subcategory: Optional[str] = None
+    priority: Optional[str] = None
+    resolutionDecision: Optional[str] = None
+    riskLevel: Optional[str] = None
+    automationAllowed: Optional[bool] = None
+    requiresApproval: Optional[bool] = None
+    engineers: Optional[list] = None
+    executeAssignment: Optional[bool] = False
 
 
 @app.get("/")
@@ -293,6 +312,26 @@ def assess_risk(request: ActionContextRequest):
     """
     action_dict = request.model_dump()
     return risk_assessment_service.assess_risk(action_dict)
+
+
+@app.post("/routeTicket")
+@app.post("/routingContext")
+def route_ticket(request: RoutingContextRequest):
+    """
+    Routing Agent Endpoint.
+    Routes ticket to appropriate support team based on category, priority, and resolution context.
+    """
+    context_dict = request.model_dump()
+    return routing_service.route_ticket(context_dict)
+
+
+@app.post("/notifyRouting")
+def notify_routing(routing_result: dict):
+    """
+    Routing Agent Step 6 Endpoint.
+    Generates structured notification payload and routing confirmation for assigned tickets.
+    """
+    return notification_service.confirm_routing_and_notify(routing_result)
 
 
 if __name__ == "__main__":

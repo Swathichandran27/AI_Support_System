@@ -20,6 +20,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { ticketService } from '../../services/ticketService';
+import { getDisplayTicketId } from '../../utils/ticketUtils';
 
 // Status Badge Component
 const StatusBadge = ({ status }) => {
@@ -100,7 +101,7 @@ const TicketRow = ({ ticket, onAssign, onView, isAssigned }) => {
     >
       <td className="px-4 py-3">
         <div className="flex items-center gap-2">
-          <span className="text-sm text-cyan-400 font-mono font-medium">{ticket.id}</span>
+          <span className="text-sm text-cyan-400 font-mono font-medium">{getDisplayTicketId(ticket)}</span>
           {ticket.priority === 'Critical' && (
             <ExclamationTriangleIcon className="w-4 h-4 text-red-400 animate-pulse" />
           )}

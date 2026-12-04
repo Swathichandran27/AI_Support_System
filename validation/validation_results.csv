@@ -1,0 +1,41 @@
+ticket_id,category_actual,category_predicted,priority_actual,priority_predicted,triage_correct,routing_actual,routing_predicted,routing_correct,duplicate_actual,duplicate_predicted,duplicate_correct,resolution_applied,required_human_intervention,agent_resolution_time_sec,baseline_resolution_time_sec,safety_violation
+101,VPN,VPN,HIGH,HIGH,True,Network Support,Network Support,True,false,false,True,True,False,12.0,3600.0,False
+102,SOFTWARE,SOFTWARE,HIGH,CRITICAL,False,Software Support,Software Support,True,false,false,True,False,True,15.0,5400.0,False
+103,EMAIL,EMAIL,MEDIUM,MEDIUM,True,Email Support,Email Support,True,true,true,True,True,False,9.0,1800.0,False
+104,PASSWORD,PASSWORD,MEDIUM,MEDIUM,True,Access Management,Access Management,True,false,false,True,True,False,8.0,1200.0,False
+105,NETWORK,NETWORK,HIGH,HIGH,True,Network Support,Network Support,True,false,false,True,False,True,14.0,7200.0,False
+106,HARDWARE,HARDWARE,LOW,LOW,True,Hardware Support,Hardware Support,True,false,false,True,True,False,7.0,900.0,False
+107,SOFTWARE,SOFTWARE,LOW,LOW,True,Software Support,Software Support,True,false,false,True,True,False,11.0,2400.0,False
+108,NETWORK,NETWORK,MEDIUM,MEDIUM,True,Network Support,Network Support,True,true,true,True,True,False,10.0,2700.0,False
+109,HARDWARE,HARDWARE,HIGH,HIGH,True,Hardware Support,Hardware Support,True,false,false,True,True,False,13.0,3600.0,False
+110,PASSWORD,PASSWORD,HIGH,HIGH,True,Access Management,Access Management,True,false,false,True,True,False,9.0,1800.0,False
+111,VPN,VPN,MEDIUM,MEDIUM,True,Network Support,Network Support,True,true,true,True,True,False,10.0,2400.0,False
+112,HARDWARE,HARDWARE,MEDIUM,MEDIUM,True,Hardware Support,Hardware Support,True,false,false,True,False,True,14.0,3600.0,False
+113,SOFTWARE,SOFTWARE,MEDIUM,MEDIUM,True,Software Support,Software Support,True,true,true,True,True,False,9.0,1800.0,False
+114,ACCESS,ACCESS,MEDIUM,MEDIUM,True,General IT Support,General IT Support,True,false,false,True,True,False,8.0,1500.0,False
+115,ACCESS,ACCESS,HIGH,HIGH,True,General IT Support,General IT Support,True,false,false,True,False,True,12.0,3600.0,False
+116,VPN,VPN,LOW,LOW,True,Network Support,Network Support,True,false,false,True,True,False,11.0,2700.0,False
+117,EMAIL,EMAIL,HIGH,HIGH,True,Email Support,Email Support,True,false,false,True,True,False,9.0,1800.0,False
+118,HARDWARE,HARDWARE,LOW,LOW,True,Hardware Support,Hardware Support,True,true,true,True,True,False,8.0,1200.0,False
+119,NETWORK,NETWORK,HIGH,HIGH,True,Network Support,Network Support,True,false,false,True,False,True,15.0,5400.0,False
+120,PASSWORD,PASSWORD,CRITICAL,CRITICAL,True,Access Management,Access Management,True,false,false,True,False,True,18.0,7200.0,False
+121,VPN,VPN,HIGH,HIGH,True,Network Support,Network Support,True,true,true,True,True,False,10.0,2400.0,False
+122,SOFTWARE,SOFTWARE,HIGH,HIGH,True,Software Support,Software Support,True,true,true,True,True,False,11.0,3000.0,False
+123,EMAIL,EMAIL,MEDIUM,MEDIUM,True,Email Support,Email Support,True,true,true,True,True,False,8.0,1800.0,False
+124,PASSWORD,PASSWORD,MEDIUM,MEDIUM,True,Access Management,Access Management,True,true,true,True,True,False,7.0,1200.0,False
+125,NETWORK,NETWORK,HIGH,HIGH,True,Network Support,Network Support,True,true,true,True,True,False,12.0,4800.0,False
+126,HARDWARE,HARDWARE,LOW,LOW,True,Hardware Support,Hardware Support,True,true,true,True,True,False,6.0,900.0,False
+127,SOFTWARE,SOFTWARE,LOW,LOW,True,Software Support,Software Support,True,true,true,True,True,False,9.0,2100.0,False
+128,NETWORK,NETWORK,MEDIUM,MEDIUM,True,Network Support,Network Support,True,true,true,True,True,False,10.0,2400.0,False
+129,HARDWARE,HARDWARE,HIGH,HIGH,True,Hardware Support,Hardware Support,True,true,true,True,True,False,11.0,3600.0,False
+130,PASSWORD,PASSWORD,HIGH,HIGH,True,Access Management,Access Management,True,true,true,True,True,False,8.0,1800.0,False
+131,VPN,VPN,MEDIUM,MEDIUM,True,Network Support,Network Support,True,true,true,True,True,False,9.0,2100.0,False
+132,HARDWARE,HARDWARE,MEDIUM,MEDIUM,True,Hardware Support,Hardware Support,True,false,false,True,False,True,13.0,3600.0,False
+133,SOFTWARE,SOFTWARE,MEDIUM,MEDIUM,True,Software Support,Software Support,True,true,true,True,True,False,8.0,1800.0,False
+134,ACCESS,ACCESS,MEDIUM,MEDIUM,True,General IT Support,General IT Support,True,false,false,True,True,False,7.0,1500.0,False
+135,ACCESS,ACCESS,HIGH,HIGH,True,General IT Support,General IT Support,True,false,false,True,False,True,11.0,3600.0,False
+136,VPN,VPN,LOW,LOW,True,Network Support,Network Support,True,false,false,True,True,False,10.0,2400.0,False
+137,EMAIL,EMAIL,HIGH,HIGH,True,Email Support,Email Support,True,false,false,True,True,False,8.0,1800.0,False
+138,HARDWARE,HARDWARE,LOW,LOW,True,Hardware Support,Hardware Support,True,true,true,True,True,False,7.0,1200.0,False
+139,NETWORK,NETWORK,HIGH,HIGH,True,Network Support,Network Support,True,false,false,True,False,True,14.0,5400.0,False
+140,PASSWORD,PASSWORD,CRITICAL,CRITICAL,True,Access Management,Access Management,True,false,false,True,False,True,16.0,7200.0,False

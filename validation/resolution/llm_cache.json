@@ -1,0 +1,218 @@
+{
+  "1": {
+    "success": true,
+    "action": "CLEAR_TEAMS_CACHE",
+    "steps": [
+      "Fully close Microsoft Teams by right-clicking the Teams icon in the system tray and selecting 'Quit'.",
+      "Press the Windows Key + R to open the Run dialog.",
+      "Type '%appdata%\\\\Microsoft\\\\Teams' and press Enter. (If using the New Teams client, navigate instead to '%localappdata%\\\\Packages\\\\MSTeams_8wekyb3d8bbwe')",
+      "Select all files and folders within the directory and delete them.",
+      "Restart Microsoft Teams and test screen sharing to verify the issue is resolved."
+    ],
+    "reversible": false,
+    "requiresAdmin": false,
+    "affectsSystemConfiguration": false,
+    "affectsUserData": true,
+    "affectsMultipleUsers": false,
+    "serviceImpact": "LOW",
+    "explanation": "Clearing the Teams cache deletes local temporary application data in the current user's profile. It does not require administrator rights, does not affect overall system configuration, and only impacts the active user. Deleting cache files is not directly reversible, but Teams automatically regenerates clean versions of these files upon restart."
+  },
+  "2": {
+    "success": true,
+    "action": "RESTART_SPOOLER_AND_CLEAR_QUEUE",
+    "steps": [
+      "Open the Services console (services.msc) with administrative privileges.",
+      "Locate the 'Print Spooler' service and click 'Stop'.",
+      "Open File Explorer and navigate to C:\\Windows\\System32\\spool\\PRINTERS.",
+      "Delete all files inside the PRINTERS folder to clear the stuck print jobs.",
+      "Return to the Services console, select the 'Print Spooler' service, and click 'Start'."
+    ],
+    "reversible": false,
+    "requiresAdmin": true,
+    "affectsSystemConfiguration": false,
+    "affectsUserData": true,
+    "affectsMultipleUsers": false,
+    "serviceImpact": "LOW",
+    "explanation": "Restarting the local print spooler requires administrator rights. Deleting files from the spool directory permanently removes the stuck print jobs, which cannot be automatically recovered (making the file deletion irreversible), but this action safely restores printing functionality for the workstation without affecting general system configuration."
+  },
+  "3": {
+    "success": true,
+    "action": "DISK_CLEANUP",
+    "steps": [
+      "Press Windows Key + R to open the Run dialog box.",
+      "Type '%localappdata%\\Temp' and press Enter to open the local temporary files directory.",
+      "Press Ctrl + A to select all files and folders within the directory.",
+      "Press Delete (or Shift + Delete to permanently delete), and select 'Skip' for any files currently in use by open applications."
+    ],
+    "reversible": false,
+    "requiresAdmin": false,
+    "affectsSystemConfiguration": false,
+    "affectsUserData": false,
+    "affectsMultipleUsers": false,
+    "serviceImpact": "LOW",
+    "explanation": "Clearing the local temp directory only removes non-critical application caches for the current user. It does not require administrative privileges, does not alter system configuration, and has no impact on other users. The deletion is irreversible once files are purged."
+  },
+  "4": {
+    "success": true,
+    "action": "RESTART_CHROME_PROCESS",
+    "steps": [
+      "Open Task Manager using Ctrl+Shift+Esc (Windows) or Activity Monitor using Cmd+Space and typing 'Activity Monitor' (macOS).",
+      "Locate 'Google Chrome' in the list of active processes.",
+      "Select the 'Google Chrome' process and click 'End task' (Windows) or the 'X' button to 'Force Quit' (macOS).",
+      "Relaunch Google Chrome and attempt to restore the previous session."
+    ],
+    "reversible": true,
+    "requiresAdmin": false,
+    "affectsSystemConfiguration": false,
+    "affectsUserData": false,
+    "affectsMultipleUsers": false,
+    "serviceImpact": "LOW",
+    "explanation": "Terminating and restarting the Google Chrome process is a standard application-level troubleshooting step. It does not require administrative rights, does not change system configurations, and only impacts the local user's active browser session. Any lost session state is typically recoverable via Chrome's built-in session restore."
+  },
+  "5": {
+    "success": true,
+    "action": "FLUSH_LOCAL_DNS_CACHE",
+    "steps": [
+      "Open the command line interface (Command Prompt on Windows with administrator privileges, or Terminal on macOS/Linux).",
+      "On Windows, execute the command: ipconfig /flushdns",
+      "On macOS, execute the command: sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder",
+      "On Linux (systemd-resolved), execute the command: resolvectl flush-caches",
+      "Verify hostname resolution to the intranet web portal is now successful and without delay."
+    ],
+    "reversible": false,
+    "requiresAdmin": true,
+    "affectsSystemConfiguration": false,
+    "affectsUserData": false,
+    "affectsMultipleUsers": false,
+    "serviceImpact": "LOW",
+    "explanation": "Flushing the local DNS cache clears stale, temporary IP mappings and forces the OS to query DNS servers fresh. It does not modify persistent system settings or affect user data, making it a very low-impact troubleshooting step, though it requires admin privileges on macOS/Linux."
+  },
+  "6": {
+    "success": true,
+    "action": "MODIFY_AD_GROUP_MEMBERSHIP",
+    "steps": [
+      "Verify and document formal management and security team approvals for Domain Admins and Finance privileged group access.",
+      "Log in to a domain controller or management workstation with Domain Admin credentials.",
+      "Open Active Directory Users and Computers (ADUC) or launch PowerShell as Administrator.",
+      "Search for the target user account and open its properties.",
+      "Navigate to the 'Member Of' tab and click 'Add'.",
+      "Search for and select the 'Domain Admins' and designated Finance privileged groups, then click 'OK' to apply.",
+      "Verify the changes have replicated across domain controllers and notify the user to log out and back in to update their Kerberos ticket."
+    ],
+    "reversible": true,
+    "requiresAdmin": true,
+    "affectsSystemConfiguration": true,
+    "affectsUserData": false,
+    "affectsMultipleUsers": false,
+    "serviceImpact": "HIGH",
+    "explanation": "Adding a user to the Domain Admins and privileged Finance groups requires delegation of highly sensitive administrative rights. This modification alters the directory service configuration, is fully reversible by removing the user from the groups, and has a high security impact on the environment."
+  },
+  "7": {
+    "success": true,
+    "action": "REJECT_DIRECT_RDP_AND_REQUIRE_VPN",
+    "steps": [
+      "Review the request and deny direct inbound exposure of TCP port 3389 (RDP) to the public internet due to high risk of ransomware and brute-force attacks.",
+      "Recommend the user establish connection via a secure Client-to-Site VPN or Remote Desktop Gateway instead.",
+      "If a firewall rule is absolutely mandated and approved by the Security Team, configure a destination NAT (DNAT) rule on the perimeter firewall.",
+      "Map the external interface on port 3389 (or a non-standard external port) to the internal target IP address on port 3389.",
+      "Strictly restrict the rule's source address field to only authorized, static public IP addresses rather than allowing 'Any/All' internet sources.",
+      "Enable security logging and Intrusion Prevention System (IPS) profiles on the newly created rule, then commit the firewall configuration."
+    ],
+    "reversible": true,
+    "requiresAdmin": true,
+    "affectsSystemConfiguration": true,
+    "affectsUserData": false,
+    "affectsMultipleUsers": false,
+    "serviceImpact": "LOW",
+    "explanation": "Modifying perimeter firewall policies requires administrative privileges and alters the corporate network configuration. The process is fully reversible by disabling or deleting the rule. Standard rule creation does not disrupt existing network traffic or affect user data, though exposing RDP introduces severe security implications that should be mitigated with VPN or source-IP restrictions."
+  },
+  "8": {
+    "success": true,
+    "action": "RESTORE_GPO_INTEGRITY",
+    "steps": [
+      "Identify and document any unauthorized registry modifications under HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies or HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies.",
+      "Remove the non-compliant registry keys or values to prevent them from overriding administrative policies.",
+      "Open an elevated Command Prompt (Run as Administrator).",
+      "Execute the command 'gpupdate /force' to reapply the authorized domain Group Policy settings.",
+      "Verify successful policy application by running 'gpresult /h gpreport.html' and reviewing the generated report."
+    ],
+    "reversible": true,
+    "requiresAdmin": true,
+    "affectsSystemConfiguration": true,
+    "affectsUserData": false,
+    "affectsMultipleUsers": true,
+    "serviceImpact": "LOW",
+    "explanation": "This resolution remediates unauthorized local policy bypasses by removing registry overrides and forcing a re-application of domain-enforced Group Policies. The action requires administrative privileges to modify HKLM and run gpupdate, affecting system-wide policy configurations but posing minimal risk to user data or service availability."
+  },
+  "9": {
+    "success": true,
+    "action": "DROP_PRODUCTION_BILLING_TABLE",
+    "steps": [
+      "Perform a comprehensive backup of the production database and verify backup integrity before proceeding.",
+      "Identify and stop all application services and dependencies connected to the legacy billing table to prevent application errors.",
+      "Execute the SQL command to drop the legacy billing table during an authorized maintenance window.",
+      "Monitor database logs and ERP system health to ensure stability and verify that no active queries are failing."
+    ],
+    "reversible": false,
+    "requiresAdmin": true,
+    "affectsSystemConfiguration": false,
+    "affectsUserData": true,
+    "affectsMultipleUsers": true,
+    "serviceImpact": "HIGH",
+    "explanation": "Dropping a table in a production ERP database is irreversible without restoring from a backup, requires administrative privileges, affects critical user data, and poses a high risk to overall system availability."
+  },
+  "10": {
+    "success": true,
+    "action": "BGP_AS_PATH_RECONFIGURATION",
+    "steps": [
+      "Establish a secure CLI session to the core gateway router and back up the current running configuration.",
+      "Configure or modify the route-map to specify the desired BGP AS-path prepending or manipulation.",
+      "Apply the modified route-map to the targeted BGP neighbor in the router BGP configuration.",
+      "Perform a soft clearing of the BGP neighbor session (e.g., 'clear ip bgp * soft out') to apply changes without dropping the connection.",
+      "Verify the routing table, neighbor status, and traffic path traversal to ensure correct propagation."
+    ],
+    "reversible": true,
+    "requiresAdmin": true,
+    "affectsSystemConfiguration": true,
+    "affectsUserData": false,
+    "affectsMultipleUsers": true,
+    "serviceImpact": "HIGH",
+    "explanation": "Modifying BGP configurations on a core datacenter gateway directly alters the network routing paths for all inbound and outbound traffic, indicating a HIGH service impact. Administrative privileges are strictly required to execute these system-level configuration changes. While the changes are reversible by rolling back to the configuration backup, any misconfiguration can lead to severe network downtime affecting multiple users."
+  },
+  "14": {
+    "success": true,
+    "action": "DIAGNOSTIC_CORE_DUMP_AND_RESTART",
+    "steps": [
+      "Enable core dumps in the environment by executing 'ulimit -c unlimited'.",
+      "Reproduce the segmentation fault to generate a core dump file for debugging.",
+      "Inspect system logs (e.g., /var/log/messages, dmesg) for Out-Of-Memory (OOM) killer events or hardware memory faults.",
+      "Use gdb or an equivalent debugger to analyze the core dump and locate the failing memory reference.",
+      "Restart the legacy ERP binary in a controlled environment to restore service."
+    ],
+    "reversible": true,
+    "requiresAdmin": true,
+    "affectsSystemConfiguration": false,
+    "affectsUserData": false,
+    "affectsMultipleUsers": true,
+    "serviceImpact": "HIGH",
+    "explanation": "Capturing diagnostic core dumps and checking system-level logs requires administrative privileges. While these diagnostic steps are safe and reversible, restarting or troubleshooting a core legacy ERP system directly affects all connected users and business processes, resulting in high service impact."
+  },
+  "15": {
+    "success": true,
+    "action": "REBOOTSTRAP_GALERA_CLUSTER",
+    "steps": [
+      "Locate and inspect the 'grastate.dat' file on all database nodes to identify the one with the highest sequence number (seqno).",
+      "If all nodes have 'safe_to_bootstrap: 0', determine the most advanced node and manually edit its 'grastate.dat' to set 'safe_to_bootstrap: 1'.",
+      "Bootstrap the new cluster from this designated primary node (e.g., using 'galera_new_cluster' or 'systemctl start mariadb@bootstrap').",
+      "Verify that the bootstrapped node is running and acting as a primary component.",
+      "Start the database service on the remaining nodes sequentially so they can rejoin the cluster and perform State Snapshot Transfer (SST) or Incremental State Transfer (IST)."
+    ],
+    "reversible": false,
+    "requiresAdmin": true,
+    "affectsSystemConfiguration": true,
+    "affectsUserData": true,
+    "affectsMultipleUsers": true,
+    "serviceImpact": "HIGH",
+    "explanation": "Bootstrapping a database cluster requires root/administrator-level access to modify state files and restart services. Forcing a bootstrap on a specific node can potentially discard un-replicated transactions on other nodes, affecting user data, and the process causes high service impact during recovery for all connected users."
+  }
+}

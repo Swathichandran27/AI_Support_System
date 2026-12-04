@@ -1,0 +1,170 @@
+test_01_software (test_routing_step1.TestRoutingStep1.test_01_software) ... ok
+test_02_network (test_routing_step1.TestRoutingStep1.test_02_network) ... ok
+test_03_vpn (test_routing_step1.TestRoutingStep1.test_03_vpn) ... ok
+test_04_hardware (test_routing_step1.TestRoutingStep1.test_04_hardware) ... ok
+test_05_email (test_routing_step1.TestRoutingStep1.test_05_email) ... ok
+test_06_password (test_routing_step1.TestRoutingStep1.test_06_password) ... ok
+test_07_other (test_routing_step1.TestRoutingStep1.test_07_other) ... ok
+test_08_unknown_category (test_routing_step1.TestRoutingStep1.test_08_unknown_category) ... ok
+test_01_software_team_multiple_engineers (test_routing_step2.TestRoutingStep2.test_01_software_team_multiple_engineers) ... ok
+test_02_network_team_multiple_engineers (test_routing_step2.TestRoutingStep2.test_02_network_team_multiple_engineers) ... ok
+test_03_vpn_maps_to_network_team (test_routing_step2.TestRoutingStep2.test_03_vpn_maps_to_network_team) ... ok
+test_04_hardware_team (test_routing_step2.TestRoutingStep2.test_04_hardware_team) ... ok
+test_05_email_team (test_routing_step2.TestRoutingStep2.test_05_email_team) ... ok
+test_06_password_maps_to_access_management (test_routing_step2.TestRoutingStep2.test_06_password_maps_to_access_management) ... ok
+test_07_team_with_no_engineers (test_routing_step2.TestRoutingStep2.test_07_team_with_no_engineers) ... ok
+test_08_unknown_category_default_team (test_routing_step2.TestRoutingStep2.test_08_unknown_category_default_team) ... ok
+test_09_verify_exclusion_of_other_teams (test_routing_step2.TestRoutingStep2.test_09_verify_exclusion_of_other_teams) ... ok
+test_01_three_engineers_different_workloads (test_routing_step3.TestRoutingStep3.test_01_three_engineers_different_workloads) ... ok
+test_02_lowest_workload_engineer_selected (test_routing_step3.TestRoutingStep3.test_02_lowest_workload_engineer_selected) ... ok
+test_03_tie_breaking_lowest_engineer_id (test_routing_step3.TestRoutingStep3.test_03_tie_breaking_lowest_engineer_id) ... ok
+test_04_single_eligible_engineer (test_routing_step3.TestRoutingStep3.test_04_single_eligible_engineer) ... ok
+test_05_no_eligible_engineers (test_routing_step3.TestRoutingStep3.test_05_no_eligible_engineers) ... ok
+test_06_engineer_with_only_closed_resolved_tickets (test_routing_step3.TestRoutingStep3.test_06_engineer_with_only_closed_resolved_tickets) ... ok
+test_07_mixed_active_and_completed_tickets (test_routing_step3.TestRoutingStep3.test_07_mixed_active_and_completed_tickets) ... ok
+test_08_verify_exclusion_of_other_teams (test_routing_step3.TestRoutingStep3.test_08_verify_exclusion_of_other_teams) ... ok
+test_01_low_priority_workload_routing (test_routing_step4.TestRoutingStep4.test_01_low_priority_workload_routing) ... ok
+test_02_medium_priority_workload_routing (test_routing_step4.TestRoutingStep4.test_02_medium_priority_workload_routing) ... ok
+test_03_high_priority_aware_routing (test_routing_step4.TestRoutingStep4.test_03_high_priority_aware_routing) ... ok
+test_04_critical_priority_escalation (test_routing_step4.TestRoutingStep4.test_04_critical_priority_escalation) ... ok
+test_05_missing_priority (test_routing_step4.TestRoutingStep4.test_05_missing_priority) ... ok
+test_06_invalid_priority (test_routing_step4.TestRoutingStep4.test_06_invalid_priority) ... ok
+test_07_no_eligible_engineers (test_routing_step4.TestRoutingStep4.test_07_no_eligible_engineers) ... ok
+test_08_equal_workload_tie_breaking (test_routing_step4.TestRoutingStep4.test_08_equal_workload_tie_breaking) ... ok
+test_09_step3_regression_workload_calculation (test_routing_step4.TestRoutingStep4.test_09_step3_regression_workload_calculation) ... ok
+test_10_step2_regression_team_matching (test_routing_step4.TestRoutingStep4.test_10_step2_regression_team_matching) ... ok
+test_11_step1_regression_category_mapping (test_routing_step4.TestRoutingStep4.test_11_step1_regression_category_mapping) ... ok
+test_01_valid_engineer_assignment_execution (test_routing_step5.TestRoutingStep5.test_01_valid_engineer_assignment_execution) ... ok
+test_02_ticket_successfully_updated_in_db (test_routing_step5.TestRoutingStep5.test_02_ticket_successfully_updated_in_db) ... ok
+test_03_correct_engineer_assigned (test_routing_step5.TestRoutingStep5.test_03_correct_engineer_assigned) ... ok
+test_04_correct_team_validation (test_routing_step5.TestRoutingStep5.test_04_correct_team_validation) ... ok
+test_05_non_support_user_rejected (test_routing_step5.TestRoutingStep5.test_05_non_support_user_rejected) ... ok
+test_06_non_existent_engineer_rejected (test_routing_step5.TestRoutingStep5.test_06_non_existent_engineer_rejected) ... ok
+test_07_non_existent_ticket_rejected (test_routing_step5.TestRoutingStep5.test_07_non_existent_ticket_rejected) ... ok
+test_08_already_assigned_ticket_not_overwritten (test_routing_step5.TestRoutingStep5.test_08_already_assigned_ticket_not_overwritten) ... ok
+test_09_critical_ticket_not_automatically_assigned (test_routing_step5.TestRoutingStep5.test_09_critical_ticket_not_automatically_assigned) ... ok
+test_10_escalation_required_decision_not_assigned (test_routing_step5.TestRoutingStep5.test_10_escalation_required_decision_not_assigned) ... ok
+test_11_assignment_failure_does_not_partially_modify_ticket (test_routing_step5.TestRoutingStep5.test_11_assignment_failure_does_not_partially_modify_ticket) ... ok
+test_12_successful_assignment_payload_response (test_routing_step5.TestRoutingStep5.test_12_successful_assignment_payload_response) ... ok
+test_01_successfully_assigned_ticket_notification (test_routing_step6.TestRoutingStep6.test_01_successfully_assigned_ticket_notification) ... ok
+test_02_unassigned_ticket_notification_not_sent (test_routing_step6.TestRoutingStep6.test_02_unassigned_ticket_notification_not_sent) ... ok
+test_03_missing_assigned_engineer_safe_failure (test_routing_step6.TestRoutingStep6.test_03_missing_assigned_engineer_safe_failure) ... ok
+test_04_critical_escalation_notification (test_routing_step6.TestRoutingStep6.test_04_critical_escalation_notification) ... ok
+test_05_already_assigned_ticket_duplicate_suppression (test_routing_step6.TestRoutingStep6.test_05_already_assigned_ticket_duplicate_suppression) ... ok
+test_06_missing_ticket_id_safe_failure (test_routing_step6.TestRoutingStep6.test_06_missing_ticket_id_safe_failure) ... ok
+test_07_missing_engineer_id_safe_failure (test_routing_step6.TestRoutingStep6.test_07_missing_engineer_id_safe_failure) ... ok
+test_08_missing_engineer_name_fallback_formatting (test_routing_step6.TestRoutingStep6.test_08_missing_engineer_name_fallback_formatting) ... ok
+test_09_verify_notification_message_format (test_routing_step6.TestRoutingStep6.test_09_verify_notification_message_format) ... ok
+test_10_step_1_to_5_pipeline_integration (test_routing_step6.TestRoutingStep6.test_10_step_1_to_5_pipeline_integration) ... ok
+
+----------------------------------------------------------------------
+Ran 58 tests in 0.489s
+
+OK
+
+[RoutingAgent]
+Received ticket: 1041
+Category: SOFTWARE
+Assigned team: Software Support
+Decision: TEAM_IDENTIFIED
+----------------------------------------
+[RoutingAgent]
+Received ticket: 1042
+Category: NETWORK
+Assigned team: Network Support
+Decision: TEAM_IDENTIFIED
+----------------------------------------
+[RoutingAgent]
+Received ticket: 1043
+Category: VPN
+Assigned team: Network Support
+Decision: TEAM_IDENTIFIED
+----------------------------------------
+[RoutingAgent]
+Received ticket: 1044
+Category: HARDWARE
+Assigned team: Hardware Support
+Decision: TEAM_IDENTIFIED
+----------------------------------------
+[RoutingAgent]
+Received ticket: 1045
+Category: EMAIL
+Assigned team: Email Support
+Decision: TEAM_IDENTIFIED
+----------------------------------------
+[RoutingAgent]
+Received ticket: 1046
+Category: PASSWORD
+Assigned team: Access Management
+Decision: TEAM_IDENTIFIED
+----------------------------------------
+[RoutingAgent]
+Received ticket: 1047
+Category: OTHER
+Assigned team: General IT Support
+Decision: TEAM_IDENTIFIED
+----------------------------------------
+[RoutingAgent]
+Received ticket: 1048
+Category: UNKNOWN_CATEGORY
+Assigned team: General IT Support
+Decision: DEFAULT_TEAM
+----------------------------------------
+[RoutingAgent Step 2]
+Received ticket: 1041
+Category: SOFTWARE
+Assigned team: Software Support
+Eligible engineers: [{'engineerId': 101, 'name': 'Engineer A', 'activeTicketCount': 0, 'role': 'SUPPORT', 'team': 'Software Support'}, {'engineerId': 102, 'name': 'Engineer B', 'activeTicketCount': 0, 'role': 'SUPPORT', 'team': 'Software Support'}]
+Decision: ENGINEER_SELECTED
+--------------------------------------------------
+[RoutingAgent Step 2]
+Received ticket: 1042
+Category: NETWORK
+Assigned team: Network Support
+Eligible engineers: [{'engineerId': 103, 'name': 'Engineer C', 'activeTicketCount': 0, 'role': 'SUPPORT', 'team': 'Network Support'}, {'engineerId': 104, 'name': 'Engineer D', 'activeTicketCount': 0, 'role': 'SUPPORT', 'team': 'Network Support'}]
+Decision: ENGINEER_SELECTED
+--------------------------------------------------
+[RoutingAgent Step 2]
+Received ticket: 1043
+Category: VPN
+Assigned team: Network Support
+Eligible engineers: [{'engineerId': 103, 'name': 'Engineer C', 'activeTicketCount': 0, 'role': 'SUPPORT', 'team': 'Network Support'}, {'engineerId': 104, 'name': 'Engineer D', 'activeTicketCount': 0, 'role': 'SUPPORT', 'team': 'Network Support'}]
+Decision: ENGINEER_SELECTED
+--------------------------------------------------
+[RoutingAgent Step 2]
+Received ticket: 1044
+Category: HARDWARE
+Assigned team: Hardware Support
+Eligible engineers: [{'engineerId': 105, 'name': 'Engineer E', 'activeTicketCount': 0, 'role': 'SUPPORT', 'team': 'Hardware Support'}]
+Decision: ENGINEER_SELECTED
+--------------------------------------------------
+[RoutingAgent Step 2]
+Received ticket: 1045
+Category: EMAIL
+Assigned team: Email Support
+Eligible engineers: [{'engineerId': 106, 'name': 'Engineer F', 'activeTicketCount': 0, 'role': 'SUPPORT', 'team': 'Email Support'}]
+Decision: ENGINEER_SELECTED
+--------------------------------------------------
+[RoutingAgent Step 2]
+Received ticket: 1046
+Category: PASSWORD
+Assigned team: Access Management
+Eligible engineers: [{'engineerId': 107, 'name': 'Engineer G', 'activeTicketCount': 0, 'role': 'SUPPORT', 'team': 'Access Management'}]
+Decision: ENGINEER_SELECTED
+--------------------------------------------------
+[RoutingAgent Step 3 - Test 1]
+Assigned team: Software Support
+Eligible engineers: [{'engineerId': 101, 'name': 'Engineer A', 'activeTicketCount': 8, 'role': 'SUPPORT', 'team': 'Software Support'}, {'engineerId': 102, 'name': 'Engineer B', 'activeTicketCount': 3, 'role': 'SUPPORT', 'team': 'Software Support'}, {'engineerId': 103, 'name': 'Engineer C', 'activeTicketCount': 5, 'role': 'SUPPORT', 'team': 'Software Support'}]
+Selected engineer: {'engineerId': 102, 'name': 'Engineer B', 'activeTicketCount': 3, 'role': 'SUPPORT', 'team': 'Software Support'}
+Decision: ENGINEER_SELECTED
+--------------------------------------------------
+[RoutingAgent Step 4 - Test 1 LOW Priority]
+Decision: ENGINEER_SELECTED
+Selected engineer: {'engineerId': 102, 'name': 'Engineer B', 'activeTicketCount': 3, 'role': 'SUPPORT', 'team': 'Software Support'}
+--------------------------------------------------
+[RoutingAgent Step 5 - Test 1 Valid Assignment]
+Result: {'ticketId': 1041, 'assignedTeam': 'Software Support', 'assignedEngineer': {'engineerId': 102, 'name': 'Engineer B'}, 'routingDecision': 'TICKET_ASSIGNED', 'assignmentStatus': 'ASSIGNED', 'requiresEscalation': False, 'reason': 'Ticket successfully assigned to the selected engineer.'}
+--------------------------------------------------
+[RoutingAgent Step 6 - Test 1 Successfully Assigned]
+Response: {'ticketId': 1041, 'routingConfirmation': {'assignedTeam': 'Software Support', 'assignedEngineer': {'engineerId': 102, 'name': 'Engineer B'}, 'assignmentStatus': 'ASSIGNED', 'routingDecision': 'TICKET_ASSIGNED'}, 'notification': {'ticketId': 1041, 'notificationType': 'TICKET_ASSIGNED', 'recipientId': 102, 'recipientName': 'Engineer B', 'assignedTeam': 'Software Support', 'message': 'Ticket #1041 has been assigned to you.', 'notificationStatus': 'NOTIFICATION_READY'}}
+--------------------------------------------------

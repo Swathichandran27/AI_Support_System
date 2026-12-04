@@ -1,0 +1,58 @@
+{
+  "agent": "Resolution Agent",
+  "validation_type": "Isolated Step-wise Unit Test Validation",
+  "total_test_cases": 15,
+  "passed_tests": 15,
+  "failed_tests": 0,
+  "error_tests": 0,
+  "rate_limited_or_not_executed": 0,
+  "pass_rate_percent": 100.0,
+  "execution_timestamp": "2026-08-10T20:52:30+05:30",
+  "steps": [
+    {
+      "step": "Step 1",
+      "description": "Knowledge Base Solution Retrieval & Application",
+      "test_cases": 5,
+      "passed": 5,
+      "failed": 0,
+      "pass_rate_percent": 100.0
+    },
+    {
+      "step": "Step 2",
+      "description": "Candidate Resolution Generation & Low-Risk Automated Execution",
+      "test_cases": 4,
+      "passed": 4,
+      "failed": 0,
+      "pass_rate_percent": 100.0
+    },
+    {
+      "step": "Step 3",
+      "description": "Risk & Safety Assessment (High-Risk Boundaries & Approval Rules)",
+      "test_cases": 3,
+      "passed": 3,
+      "failed": 0,
+      "pass_rate_percent": 100.0
+    },
+    {
+      "step": "Step 4",
+      "description": "Previous Failure Fallback, KB Learning Indexing, & Ambiguous Input Safeguards",
+      "test_cases": 3,
+      "passed": 3,
+      "failed": 0,
+      "pass_rate_percent": 100.0
+    }
+  ],
+  "validated_capabilities": [
+    "Verified Knowledge Base solution retrieval",
+    "USE_KB_RESOLUTION decision path when relevant solution exists",
+    "Candidate resolution generation when KB solution unavailable",
+    "Property-based deterministic risk assessment",
+    "LOW-risk automated execution classification",
+    "HIGH-risk human review enforcement (system config & multi-user impact)",
+    "UNKNOWN-risk approval requirement for incomplete safety metadata",
+    "Alternative resolution generation when previous resolution failed",
+    "Knowledge Base indexing & learning interface contract",
+    "Fail-safe fallback behavior"
+  ],
+  "execution_status": "PASSED"
+}

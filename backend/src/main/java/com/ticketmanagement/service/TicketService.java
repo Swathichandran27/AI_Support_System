@@ -23,7 +23,11 @@ public interface TicketService {
 
     TicketDto resolveDuplicateReview(Long id, Boolean confirmed);
 
+    TicketDto linkToMasterTicket(Long id, Long masterTicketId);
+
     com.ticketmanagement.dto.ResolutionResultDto resolveTicket(Long ticketId);
+
+    TicketDto runRouting(Long ticketId);
 
     void deleteTicket(Long id);
 }

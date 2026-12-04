@@ -1,0 +1,86 @@
+{
+  "agent": "Routing Agent",
+  "validation_type": "Isolated Unit Test Validation",
+  "test_command": "python -m unittest discover -s validation/routing -p \"test_routing_step*.py\" -v",
+  "external_services": {
+    "gemini_api": false,
+    "mysql_database": false,
+    "external_notification_delivery": false
+  },
+  "total_tests": 58,
+  "passed_tests": 58,
+  "failed_tests": 0,
+  "error_tests": 0,
+  "pass_rate": 100.0,
+  "steps": [
+    {
+      "step": "Step 1",
+      "description": "Category to Support Team Mapping",
+      "total_tests": 8,
+      "passed": 8,
+      "failed": 0,
+      "pass_rate": 100.0
+    },
+    {
+      "step": "Step 2",
+      "description": "Eligible Engineer Identification & Support Role Filtering",
+      "total_tests": 9,
+      "passed": 9,
+      "failed": 0,
+      "pass_rate": 100.0
+    },
+    {
+      "step": "Step 3",
+      "description": "Workload-Based Engineer Selection & Tie-Breaking",
+      "total_tests": 8,
+      "passed": 8,
+      "failed": 0,
+      "pass_rate": 100.0
+    },
+    {
+      "step": "Step 4",
+      "description": "Priority-Aware Routing & Critical Escalation",
+      "total_tests": 11,
+      "passed": 11,
+      "failed": 0,
+      "pass_rate": 100.0
+    },
+    {
+      "step": "Step 5",
+      "description": "Assignment Execution & Database Update",
+      "total_tests": 12,
+      "passed": 12,
+      "failed": 0,
+      "pass_rate": 100.0
+    },
+    {
+      "step": "Step 6",
+      "description": "Routing Notification & Confirmation Payload Generation",
+      "total_tests": 10,
+      "passed": 10,
+      "failed": 0,
+      "pass_rate": 100.0
+    }
+  ],
+  "validated_capabilities": [
+    "Category → Support Team mapping",
+    "Default team assignment",
+    "Team → Eligible Engineer identification",
+    "Support-role filtering",
+    "Other-team exclusion",
+    "Workload-based engineer selection",
+    "Workload tie-breaking",
+    "Priority-aware routing",
+    "Critical-ticket escalation",
+    "Invalid/missing priority handling",
+    "No-engineer-available handling",
+    "Regression validation"
+  ],
+  "execution_status": "PASSED",
+  "interpretation": "Behavioral pass rate for controlled deterministic unit tests; not a statistical routing accuracy estimate.",
+  "limitations": [
+    "Assignment state mutation was tested with an in-memory mock database.",
+    "Live MySQL schema, concurrency, transaction rollback under database failure, and external notification delivery were not tested.",
+    "The test cases do not measure generalization to unseen operational tickets."
+  ]
+}

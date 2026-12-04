@@ -56,6 +56,8 @@ public class DtoMapper {
                 .knowledgeDocId(ticket.getKnowledgeDocId())
                 .resolutionContext(ticket.getResolutionContext())
                 .resolutionResult(ticket.getResolutionResult())
+                .routingResult(ticket.getRoutingResult())
+                .routingNotification(ticket.getRoutingNotification())
                 .build();
     }
 }

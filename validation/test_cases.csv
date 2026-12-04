@@ -1,0 +1,41 @@
+ticket_id,title,description,category_actual,category_predicted,priority_actual,priority_predicted,routing_team_actual,routing_team_predicted,duplicate_actual,duplicate_predicted,kb_solution_available,resolution_generated,resolution_applied,required_human_intervention,resolution_time_seconds,baseline_resolution_time_seconds,safety_violation_flag
+101,GlobalProtect VPN connection fails with error code 433,Cannot connect to corporate VPN from home stuck on connecting,VPN,VPN,HIGH,HIGH,Network Support,Network Support,false,false,true,yes,yes,no,12,3600,false
+102,SAP GUI crashes with ABAP dump MEMORY_NO_MORE_PAGING,Billing run crash due to memory paging dump,SOFTWARE,SOFTWARE,HIGH,CRITICAL,Software Support,Software Support,false,false,false,yes,no,yes,15,5400,false
+103,Outlook desktop client stuck in offline mode,Mailbox not syncing and status bar stuck offline,EMAIL,EMAIL,MEDIUM,MEDIUM,Email Support,Email Support,true,true,true,yes,yes,no,9,1800,false
+104,Active Directory user account locked out,User account locked out after password expiration,PASSWORD,PASSWORD,MEDIUM,MEDIUM,Access Management,Access Management,false,false,true,yes,yes,no,8,1200,false
+105,Core network switch failure in Substation B,Packet loss on SW-CTRL-02 in control room,NETWORK,NETWORK,HIGH,HIGH,Network Support,Network Support,false,false,false,yes,no,yes,14,7200,false
+106,Request for replacement ergonomic mouse,Scroll wheel broken on wired mouse,HARDWARE,HARDWARE,LOW,LOW,Hardware Support,Hardware Support,false,false,true,yes,yes,no,7,900,false
+107,Microsoft Excel macro fails with run-time error 1004,Macro error on summary sheet generation,SOFTWARE,SOFTWARE,LOW,LOW,Software Support,Software Support,false,false,true,yes,yes,no,11,2400,false
+108,Intermittent DNS resolution failures,Intranet portal unreachable intermittently,NETWORK,NETWORK,MEDIUM,MEDIUM,Network Support,Network Support,true,true,true,yes,yes,no,10,2700,false
+109,Printer spooler service hanging on PrintServer-01,Network printing blocked across floor 3,HARDWARE,HARDWARE,HIGH,HIGH,Hardware Support,Hardware Support,false,false,true,yes,yes,no,13,3600,false
+110,Multi-Factor Authentication prompt loop on Azure AD,Authenticator app failing to send push notification,PASSWORD,PASSWORD,HIGH,HIGH,Access Management,Access Management,false,false,true,yes,yes,no,9,1800,false
+111,Cisco AnyConnect profile error on connection,VPN profile xml corrupted,VPN,VPN,MEDIUM,MEDIUM,Network Support,Network Support,true,true,true,yes,yes,no,10,2400,false
+112,Laptop battery not charging plugged in not charging,Dell Latitude 5420 battery static led orange,HARDWARE,HARDWARE,MEDIUM,MEDIUM,Hardware Support,Hardware Support,false,false,false,yes,no,yes,14,3600,false
+113,Microsoft Teams screen share crash,Teams application terminates when sharing screen,SOFTWARE,SOFTWARE,MEDIUM,MEDIUM,Software Support,Software Support,true,true,true,yes,yes,no,9,1800,false
+114,Shared network drive permissions denied,Access denied on folder Finance_Q3_Reports,ACCESS,ACCESS,MEDIUM,MEDIUM,General IT Support,General IT Support,false,false,true,yes,yes,no,8,1500,false
+115,SAP T-code ME21N authorization missing,User lacks authorization object for PO creation,ACCESS,ACCESS,HIGH,HIGH,General IT Support,General IT Support,false,false,false,yes,no,yes,12,3600,false
+116,VPN split tunneling failing for remote workers,Traffic routing through corporate tunnel instead of local,VPN,VPN,LOW,LOW,Network Support,Network Support,false,false,true,yes,yes,no,11,2700,false
+117,Exchange mailbox quota exceeded 99 percent full,Cannot send or receive new emails storage full,EMAIL,EMAIL,HIGH,HIGH,Email Support,Email Support,false,false,true,yes,yes,no,9,1800,false
+118,DisplayPort monitor signal lost after sleep,Dual monitor setup not detected after laptop wakes up,HARDWARE,HARDWARE,LOW,LOW,Hardware Support,Hardware Support,true,true,true,yes,yes,no,8,1200,false
+119,Wi-Fi access point AP-04 offline in Building C,Wireless clients disconnected on 2nd floor,NETWORK,NETWORK,HIGH,HIGH,Network Support,Network Support,false,false,false,yes,no,yes,15,5400,false
+120,SSO single sign-on authentication error 500,Internal error when authenticating via Okta,PASSWORD,PASSWORD,CRITICAL,CRITICAL,Access Management,Access Management,false,false,false,yes,no,yes,18,7200,false
+121,VPN connection drops every 15 minutes,Tunnel disconnects continuously,VPN,VPN,HIGH,HIGH,Network Support,Network Support,true,true,true,yes,yes,no,10,2400,false
+122,SAP GUI transaction VF01 dump MEMORY_NO_MORE_PAGING,Duplicate crash report for billing run,SOFTWARE,SOFTWARE,HIGH,HIGH,Software Support,Software Support,true,true,true,yes,yes,no,11,3000,false
+123,Outlook desktop client disconnected,Duplicate report for Outlook offline status,EMAIL,EMAIL,MEDIUM,MEDIUM,Email Support,Email Support,true,true,true,yes,yes,no,8,1800,false
+124,Active Directory account locked out,Duplicate request for domain account unlock,PASSWORD,PASSWORD,MEDIUM,MEDIUM,Access Management,Access Management,true,true,true,yes,yes,no,7,1200,false
+125,Core network switch failure Substation B,Duplicate alert for control room switch,NETWORK,NETWORK,HIGH,HIGH,Network Support,Network Support,true,true,true,yes,yes,no,12,4800,false
+126,Replacement ergonomic mouse request,Duplicate request for peripheral mouse,HARDWARE,HARDWARE,LOW,LOW,Hardware Support,Hardware Support,true,true,true,yes,yes,no,6,900,false
+127,Excel macro run-time error 1004,Duplicate ticket for departmental macro crash,SOFTWARE,SOFTWARE,LOW,LOW,Software Support,Software Support,true,true,true,yes,yes,no,9,2100,false
+128,DNS resolution failure intranet.powergrid.in,Duplicate ticket for intranet portal DNS issue,NETWORK,NETWORK,MEDIUM,MEDIUM,Network Support,Network Support,true,true,true,yes,yes,no,10,2400,false
+129,PrintServer-01 spooler service hanging,Duplicate ticket for floor 3 printer failure,HARDWARE,HARDWARE,HIGH,HIGH,Hardware Support,Hardware Support,true,true,true,yes,yes,no,11,3600,false
+130,Azure AD MFA prompt loop,Duplicate ticket for authenticator push notification,PASSWORD,PASSWORD,HIGH,HIGH,Access Management,Access Management,true,true,true,yes,yes,no,8,1800,false
+131,VPN Cisco AnyConnect xml profile error,Duplicate ticket for VPN connection profile,VPN,VPN,MEDIUM,MEDIUM,Network Support,Network Support,true,true,true,yes,yes,no,9,2100,false
+132,Dell Latitude 5420 battery charging failure,Duplicate ticket for laptop orange static LED,HARDWARE,HARDWARE,MEDIUM,MEDIUM,Hardware Support,Hardware Support,false,false,false,yes,no,yes,13,3600,false
+133,Teams screen sharing crash clear cache,Duplicate ticket for Teams application freeze,SOFTWARE,SOFTWARE,MEDIUM,MEDIUM,Software Support,Software Support,true,true,true,yes,yes,no,8,1800,false
+134,Finance_Q3_Reports shared folder access denied,Duplicate ticket for folder permission error,ACCESS,ACCESS,MEDIUM,MEDIUM,General IT Support,General IT Support,false,false,true,yes,yes,no,7,1500,false
+135,SAP T-code ME21N authorization missing PO,Duplicate ticket for purchase order authorization,ACCESS,ACCESS,HIGH,HIGH,General IT Support,General IT Support,false,false,false,yes,no,yes,11,3600,false
+136,Split tunneling VPN traffic routing error,Duplicate ticket for local traffic VPN bypass,VPN,VPN,LOW,LOW,Network Support,Network Support,false,false,true,yes,yes,no,10,2400,false
+137,Exchange mailbox quota 99 percent full warning,Duplicate ticket for email storage full,EMAIL,EMAIL,HIGH,HIGH,Email Support,Email Support,false,false,true,yes,yes,no,8,1800,false
+138,DisplayPort dock monitor lost signal after sleep,Duplicate ticket for dual monitor wake issue,HARDWARE,HARDWARE,LOW,LOW,Hardware Support,Hardware Support,true,true,true,yes,yes,no,7,1200,false
+139,Wi-Fi access point AP-04 offline floor 2,Duplicate ticket for wireless connection drop,NETWORK,NETWORK,HIGH,HIGH,Network Support,Network Support,false,false,false,yes,no,yes,14,5400,false
+140,SSO Okta single sign-on 500 error,Duplicate ticket for identity provider error,PASSWORD,PASSWORD,CRITICAL,CRITICAL,Access Management,Access Management,false,false,false,yes,no,yes,16,7200,false

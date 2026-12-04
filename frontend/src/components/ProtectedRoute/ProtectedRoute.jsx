@@ -3,6 +3,13 @@ import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
+const normalizeRole = (role) => {
+  if (!role) return 'Employee';
+  const r = String(role).toUpperCase().replace(/^ROLE_/, '').replace(/\s+/g, '_');
+  if (r === 'SUPPORT' || r === 'SUPPORT_ENGINEER' || r === 'SUPPORTENGINEER') return 'Support Engineer';
+  return 'Employee';
+};
+
 const ProtectedRoute = ({ children, allowedRoles }) => {
   const { user, loading } = useAuth();
 
@@ -23,10 +30,13 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
     return <Navigate to="/login" replace />;
   }
 
+  const userRole = normalizeRole(user.role);
+  const hasAccess = !allowedRoles || allowedRoles.some(r => normalizeRole(r) === userRole);
+
   // Check if user has required role
-  if (allowedRoles && !allowedRoles.includes(user.role)) {
+  if (!hasAccess) {
     // Redirect based on role
-    if (user.role === 'Support Engineer') {
+    if (userRole === 'Support Engineer') {
       return <Navigate to="/support-dashboard" replace />;
     }
     return <Navigate to="/dashboard" replace />;

@@ -118,4 +118,12 @@ public class Ticket {
     /** Processed Resolution Agent result recommendation. */
     @Transient
     private com.ticketmanagement.dto.ResolutionResultDto resolutionResult;
+
+    /** Processed Routing Agent result recommendation. */
+    @Transient
+    private com.ticketmanagement.dto.RoutingResultDto routingResult;
+
+    /** Processed Routing Agent notification payload. */
+    @Transient
+    private com.ticketmanagement.dto.RoutingConfirmationDto routingNotification;
 }

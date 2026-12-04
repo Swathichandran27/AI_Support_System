@@ -56,7 +56,7 @@ Response format (strictly JSON):
         if self.client:
             try:
                 response = self.client.models.generate_content(
-                    model="gemini-2.5-flash",
+                    model="gemini-3-flash-preview",
                     contents=prompt
                 )
                 text_content = response.text.strip()
@@ -127,7 +127,7 @@ Response (strictly 1 sentence, starting with 'Same root cause:' or 'Similar inci
         if self.client:
             try:
                 response = self.client.models.generate_content(
-                    model="gemini-2.5-flash",
+                    model="gemini-3-flash-preview",
                     contents=prompt
                 )
                 reasoning = response.text.strip()

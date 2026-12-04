@@ -9,7 +9,7 @@ import {
   InformationCircleIcon
 } from '@heroicons/react/24/outline';
 
-const AiResolutionCard = ({ resolutionResult, loading, error }) => {
+const AiResolutionCard = ({ resolutionResult, loading, error, ticketStatus, onExecuteResolution, resolving }) => {
   if (loading) {
     return (
       <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-6 relative overflow-hidden">
@@ -54,6 +54,8 @@ const AiResolutionCard = ({ resolutionResult, loading, error }) => {
     reason = ''
   } = resolutionResult;
 
+  const isResolved = ticketStatus === 'RESOLVED' || ticketStatus === 'Resolved' || ticketStatus === 'CLOSED' || ticketStatus === 'Closed';
+
   // Color mappings for Risk Level
   const riskBadgeConfig = {
     LOW: { color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30', label: 'LOW' },
@@ -65,7 +67,7 @@ const AiResolutionCard = ({ resolutionResult, loading, error }) => {
   const currentRiskConfig = riskBadgeConfig[riskLevel] || riskBadgeConfig.UNKNOWN;
 
   // Automation Badge
-  const isEligible = Boolean(automationAllowed);
+  const isEligible = Boolean(automationAllowed) || decision === 'AUTOMATE' || status === 'RESOLUTION_READY';
 
   return (
     <div className="bg-white/5 backdrop-blur-sm border border-cyan-500/30 rounded-2xl p-6 relative overflow-hidden shadow-lg shadow-cyan-950/20">
@@ -87,7 +89,7 @@ const AiResolutionCard = ({ resolutionResult, loading, error }) => {
         <div className="flex items-center gap-2">
           {/* Status Badge */}
           <span className="px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-cyan-300 border border-cyan-500/20">
-            {status}
+            {isResolved ? 'RESOLVED' : status}
           </span>
         </div>
       </div>
@@ -172,6 +174,35 @@ const AiResolutionCard = ({ resolutionResult, loading, error }) => {
           )}
         </div>
       </div>
+
+      {/* Resolution Action Button / Resolved Banner */}
+      {isResolved ? (
+        <div className="mt-4 pt-3 border-t border-white/10 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <CheckCircleIcon className="w-4 h-4 text-emerald-400" />
+            <span>✅ Ticket Automatically Resolved — Resolved by Resolution Agent</span>
+          </div>
+          <span className="bg-emerald-500/20 px-2 py-0.5 rounded font-bold uppercase text-[10px]">Status: RESOLVED</span>
+        </div>
+      ) : isEligible && (
+        <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between flex-wrap gap-2">
+          <span className="text-xs text-white/60">Execution ready via Resolution Agent.</span>
+          <button
+            onClick={onExecuteResolution}
+            disabled={resolving}
+            className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-2 shadow-lg shadow-emerald-500/20 disabled:opacity-50"
+          >
+            {resolving ? (
+              <>
+                <ArrowPathIcon className="w-4 h-4 animate-spin" />
+                <span>Executing...</span>
+              </>
+            ) : (
+              <span>⚡ Resolve Automatically</span>
+            )}
+          </button>
+        </div>
+      )}
 
       {/* Reason Footer */}
       {reason && (

@@ -137,6 +137,8 @@ import Layout from './components/Layout/Layout';
 import SupportQueue from './pages/SupportDashboard/SupoortQueue';
 import Analytics from './pages/Analytics/Analytics';
 import Profile from './pages/Profile/Profile';
+import Notifications from './pages/Notifications/Notifications';
+import KnowledgeBase from './pages/KnowledgeBase/KnowledgeBase';
 
 // Dashboard Redirect Component - Fixed
 const DashboardRedirect = () => {
@@ -253,11 +255,33 @@ const App = () => {
               />
 
               <Route
-                path="/team"
+                path="/notifications"
                 element={
                   <ProtectedRoute allowedRoles={['Employee', 'Support Engineer']}>
                     <Layout>
-                      <TeamOverview />
+                      <Notifications />
+                    </Layout>
+                  </ProtectedRoute>
+                }
+              />
+
+              <Route
+                path="/employee/notifications"
+                element={
+                  <ProtectedRoute allowedRoles={['Employee', 'Support Engineer']}>
+                    <Layout>
+                      <Notifications />
+                    </Layout>
+                  </ProtectedRoute>
+                }
+              />
+
+              <Route
+                path="/knowledge-base"
+                element={
+                  <ProtectedRoute allowedRoles={['Support Engineer']}>
+                    <Layout>
+                      <KnowledgeBase />
                     </Layout>
                   </ProtectedRoute>
                 }
@@ -269,7 +293,6 @@ const App = () => {
                   <ProtectedRoute allowedRoles={['Support Engineer']}>
                     <Layout>
                       <Analytics/>
-                      <div className="text-white">Analytics - Coming Soon</div>
                     </Layout>
                   </ProtectedRoute>
                 }

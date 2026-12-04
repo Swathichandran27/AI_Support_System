@@ -13,6 +13,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { ticketService } from '../../services/ticketService';
+import { getDisplayTicketId, getDisplayTicketIdById } from '../../utils/ticketUtils';
 
 // Status Badge Component
 const StatusBadge = ({ status }) => {
@@ -112,14 +113,33 @@ const MyTickets = () => {
   const fetchTickets = async () => {
     try {
       setLoading(true);
-      // Employee only - get their own tickets
-      const data = await ticketService.getMyTickets();
+      let data = [];
+      const isSupport = user?.role === 'Support Engineer' || user?.role === 'SUPPORT' || user?.role === 'ROLE_SUPPORT';
+      if (isSupport) {
+        // Support Engineers see ONLY tickets assigned to them
+        const allTickets = await ticketService.getAll();
+        data = allTickets.filter(t => t.assignedTo?.id === user?.id || String(t.assignedTo?.id) === String(user?.id));
+      } else {
+        // Employees see ONLY their own submitted tickets (EXACTLY AS BEFORE)
+        data = await ticketService.getMyTickets();
+      }
       setTickets(data);
     } catch (err) {
       showNotification(err.message || 'Failed to fetch tickets list', 'error');
     } finally {
       setLoading(false);
     }
+  };
+
+  const normalizeStatusKey = (status) => {
+    if (!status) return 'open';
+    const s = String(status).toUpperCase().replace(/[\s_]+/g, '');
+    if (s === 'OPEN') return 'open';
+    if (s === 'ASSIGNED') return 'assigned';
+    if (s === 'INPROGRESS') return 'inProgress';
+    if (s === 'RESOLVED') return 'resolved';
+    if (s === 'CLOSED') return 'closed';
+    return 'open';
   };
 
   // Filter tickets
@@ -130,18 +150,19 @@ const MyTickets = () => {
     if (searchTerm) {
       filtered = filtered.filter(ticket =>
         ticket.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        ticket.id?.toLowerCase().includes(searchTerm.toLowerCase())
+        String(ticket.id).toLowerCase().includes(searchTerm.toLowerCase()) ||
+        getDisplayTicketId(ticket).toLowerCase().includes(searchTerm.toLowerCase())
       );
     }
 
     // Apply status filter
     if (filterStatus !== 'all') {
-      filtered = filtered.filter(ticket => ticket.status === filterStatus);
+      filtered = filtered.filter(ticket => normalizeStatusKey(ticket.status) === filterStatus);
     }
 
     // Apply priority filter
     if (filterPriority !== 'all') {
-      filtered = filtered.filter(ticket => ticket.priority === filterPriority);
+      filtered = filtered.filter(ticket => (ticket.priority || '').toLowerCase() === filterPriority.toLowerCase());
     }
 
     return filtered;
@@ -149,14 +170,16 @@ const MyTickets = () => {
 
   const handleDeleteTicket = async (e, id) => {
     e.stopPropagation(); // Prevent row click navigation
-    if (!window.confirm(`Are you sure you want to delete ticket #${id}?`)) {
+    const targetTicket = tickets.find(t => String(t.id) === String(id));
+    const displayNum = targetTicket ? getDisplayTicketId(targetTicket) : `#${id}`;
+    if (!window.confirm(`Are you sure you want to delete ticket ${displayNum}?`)) {
       return;
     }
     
     try {
       setLoading(true);
       await ticketService.delete(id);
-      showNotification(`Ticket #${id} deleted successfully`, 'success');
+      showNotification(`Ticket ${displayNum} deleted successfully`, 'success');
       await fetchTickets(); // Refresh list
     } catch (err) {
       showNotification(err.message || 'Failed to delete ticket', 'error');
@@ -168,9 +191,12 @@ const MyTickets = () => {
 
   // Get counts for status filters
   const getStatusCounts = () => {
-    const counts = { all: tickets.length };
-    STATUSES.forEach(status => {
-      counts[status] = tickets.filter(t => t.status === status).length;
+    const counts = { all: tickets.length, open: 0, assigned: 0, inProgress: 0, resolved: 0, closed: 0 };
+    tickets.forEach(ticket => {
+      const key = normalizeStatusKey(ticket.status);
+      if (counts[key] !== undefined) {
+        counts[key]++;
+      }
     });
     return counts;
   };
@@ -394,11 +420,16 @@ const MyTickets = () => {
                                 {isExpanded ? '▼' : '▶'}
                               </button>
                             )}
-                            #{ticket.id}
+                            {getDisplayTicketId(ticket)}
                           </td>
                           <td className="px-4 py-3 text-sm text-white/80 font-medium max-w-[240px]">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="truncate font-semibold">{ticket.title}</span>
+                              {ticket.assignedTo && (
+                                <span className="w-full text-xs text-emerald-400/90 font-mono flex items-center gap-1 mt-0.5">
+                                  👤 Assigned to: <strong className="text-emerald-300 font-semibold">{ticket.assignedTo.name}</strong>
+                                </span>
+                              )}
                               {isMaster && (
                                 <span className="bg-red-500/20 text-red-300 text-[11px] px-2 py-0.5 rounded-full font-bold border border-red-500/30">
                                   🔥 Master ({ticket.affectedUsersCount || (childDuplicates.length + 1)} affected)
@@ -412,7 +443,7 @@ const MyTickets = () => {
                             </div>
                             {ticket.isDuplicate && (
                               <div className="text-xs text-amber-400 mt-1 flex flex-col gap-0.5">
-                                <span className="font-semibold">⚠️ Duplicate of #{ticket.duplicateOfTicketId}</span>
+                                <span className="font-semibold">⚠️ Duplicate of {getDisplayTicketIdById(ticket.duplicateOfTicketId, tickets)}</span>
                                 {ticket.duplicateReasoning && (
                                   <span className="text-[11px] text-amber-300/80 italic font-normal">{ticket.duplicateReasoning}</span>
                                 )}
@@ -420,7 +451,7 @@ const MyTickets = () => {
                             )}
                             {!ticket.isDuplicate && ticket.possibleDuplicateOfTicketId && (
                               <div className="text-xs text-yellow-400 mt-1 flex flex-col gap-0.5">
-                                <span className="font-semibold">🔍 Possible Dup of #{ticket.possibleDuplicateOfTicketId}</span>
+                                <span className="font-semibold">🔍 Possible Dup of {getDisplayTicketIdById(ticket.possibleDuplicateOfTicketId, tickets)}</span>
                                 {ticket.duplicateReasoning && (
                                   <span className="text-[11px] text-yellow-300/80 italic font-normal">{ticket.duplicateReasoning}</span>
                                 )}
@@ -487,7 +518,7 @@ const MyTickets = () => {
                             className="bg-white/[0.02] hover:bg-white/5 transition-colors cursor-pointer text-xs"
                           >
                             <td className="pl-10 pr-4 py-2 text-cyan-300/70 font-mono">
-                              └─ #{child.id}
+                              └─ {getDisplayTicketId(child)}
                             </td>
                             <td className="px-4 py-2 text-white/60">
                               <span className="font-medium">{child.title}</span>

@@ -38,6 +38,10 @@ public class TicketDto {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
+    // ── Master Ticket / Linked Duplicate details ──
+    private java.util.List<TicketDto> linkedTickets;
+    private String masterTicketTitle;
+
     // ── Knowledge Agent response fields (only set when ticket creation is suppressed) ──
     /** true when the AI found a known solution and ticket was NOT created. */
     private Boolean knowledgeMatchFound;
@@ -53,4 +57,10 @@ public class TicketDto {
 
     /** Processed Resolution Agent recommendation result. */
     private ResolutionResultDto resolutionResult;
+
+    /** Processed Routing Agent decision result. */
+    private RoutingResultDto routingResult;
+
+    /** Processed Routing Agent notification payload. */
+    private RoutingConfirmationDto routingNotification;
 }

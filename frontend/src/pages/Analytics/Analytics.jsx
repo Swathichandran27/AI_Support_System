@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ChartBarIcon,
@@ -20,6 +20,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { ticketService } from '../../services/ticketService';
+import { getDisplayTicketId } from '../../utils/ticketUtils';
 
 
 // Stat Card Component
@@ -245,11 +246,16 @@ const Analytics = () => {
   const fetchAnalytics = async () => {
     try {
       setLoading(true);
-      // Get all tickets for analytics
-      const tickets = await ticketService.getAll();
+      // Get all tickets
+      const allTickets = await ticketService.getAll();
       
+      // Filter to tickets assigned ONLY to logged-in engineer
+      const myTickets = allTickets.filter(t => 
+        t.assignedTo?.id === user?.id || String(t.assignedTo?.id) === String(user?.id)
+      );
+
       // Process data
-      const processedData = processAnalyticsData(tickets);
+      const processedData = processAnalyticsData(myTickets);
       setAnalyticsData(processedData);
     } catch (err) {
       showNotification(err.message || 'Failed to fetch analytics data', 'error');
@@ -258,84 +264,118 @@ const Analytics = () => {
     }
   };
 
-  const processAnalyticsData = (tickets) => {
-    // Status distribution
-    const statusCounts = {};
-    tickets.forEach(t => {
-      statusCounts[t.status] = (statusCounts[t.status] || 0) + 1;
+  const processAnalyticsData = (myTickets) => {
+    // Status distribution (real engineer tickets)
+    const statusCounts = { 'OPEN': 0, 'ASSIGNED': 0, 'IN_PROGRESS': 0, 'RESOLVED': 0, 'CLOSED': 0 };
+    myTickets.forEach(t => {
+      const s = String(t.status || 'OPEN').toUpperCase().replace(/[\s_]+/g, '');
+      const key = s === 'INPROGRESS' ? 'IN_PROGRESS' : s;
+      statusCounts[key] = (statusCounts[key] || 0) + 1;
     });
-    const statusDistribution = Object.entries(statusCounts).map(([status, count]) => ({
-      status,
-      count,
-    }));
+    const statusDistribution = [
+      { status: 'Open', count: statusCounts['OPEN'] || 0 },
+      { status: 'Assigned', count: statusCounts['ASSIGNED'] || 0 },
+      { status: 'In Progress', count: statusCounts['IN_PROGRESS'] || 0 },
+      { status: 'Resolved', count: statusCounts['RESOLVED'] || 0 },
+      { status: 'Closed', count: statusCounts['CLOSED'] || 0 },
+    ].filter(item => item.count > 0 || myTickets.length === 0);
 
-    // Priority distribution
-    const priorityCounts = {};
-    tickets.forEach(t => {
-      priorityCounts[t.priority] = (priorityCounts[t.priority] || 0) + 1;
+    // Priority distribution (real engineer tickets)
+    const priorityCounts = { 'CRITICAL': 0, 'HIGH': 0, 'MEDIUM': 0, 'LOW': 0 };
+    myTickets.forEach(t => {
+      const p = String(t.priority || 'MEDIUM').toUpperCase();
+      priorityCounts[p] = (priorityCounts[p] || 0) + 1;
     });
-    const priorityDistribution = Object.entries(priorityCounts).map(([priority, count]) => ({
-      priority,
-      count,
-    }));
+    const priorityDistribution = [
+      { priority: 'Critical', count: priorityCounts['CRITICAL'] || 0 },
+      { priority: 'High', count: priorityCounts['HIGH'] || 0 },
+      { priority: 'Medium', count: priorityCounts['MEDIUM'] || 0 },
+      { priority: 'Low', count: priorityCounts['LOW'] || 0 },
+    ];
 
     // Calculate overview stats
-    const totalTickets = tickets.length;
-    const resolvedTickets = tickets.filter(t => t.status === 'Resolved' || t.status === 'Closed').length;
-    const openTickets = tickets.filter(t => t.status === 'Open').length;
-    const inProgressTickets = tickets.filter(t => t.status === 'In Progress').length;
+    const totalTickets = myTickets.length;
+    const resolvedList = myTickets.filter(t => String(t.status).toUpperCase() === 'RESOLVED' || String(t.status).toUpperCase() === 'CLOSED');
+    const resolvedTickets = resolvedList.length;
+    const openTickets = myTickets.filter(t => String(t.status).toUpperCase() === 'OPEN' || String(t.status).toUpperCase() === 'ASSIGNED').length;
+    const inProgressTickets = myTickets.filter(t => String(t.status).toUpperCase() === 'IN_PROGRESS' || String(t.status).toUpperCase() === 'INPROGRESS').length;
 
-    // Mock activities (in real app, this would come from an activity log)
-    const recentActivities = [
-      {
-        type: 'assigned',
-        description: 'Ticket TKT-1001 assigned to you',
-        user: 'System',
-        time: '2 mins ago',
-      },
-      {
-        type: 'resolved',
-        description: 'Ticket TKT-1003 resolved by you',
-        user: user?.name || 'You',
-        time: '15 mins ago',
-      },
-      {
-        type: 'commented',
-        description: 'New comment on TKT-1002',
-        user: 'John Doe',
-        time: '1 hour ago',
-      },
-      {
-        type: 'assigned',
-        description: 'Ticket TKT-1004 assigned to Jane Smith',
-        user: 'System',
-        time: '2 hours ago',
-      },
-    ];
+    // Real SLA Compliance Rate
+    const slaMetCount = resolvedList.filter(t => !t.slaDueAt || (t.updatedAt && new Date(t.updatedAt) <= new Date(t.slaDueAt))).length;
+    const satisfactionRate = resolvedTickets > 0 ? `${Math.round((slaMetCount / resolvedTickets) * 100)}%` : '100%';
+
+    // Real Avg Resolution Time (hours)
+    let totalResTimeHours = 0;
+    resolvedList.forEach(t => {
+      if (t.createdAt && t.updatedAt) {
+        const diffMs = new Date(t.updatedAt) - new Date(t.createdAt);
+        totalResTimeHours += Math.max(0.1, diffMs / (1000 * 60 * 60));
+      } else {
+        totalResTimeHours += 1.5;
+      }
+    });
+    const avgResTimeStr = resolvedTickets > 0 ? `${(totalResTimeHours / resolvedTickets).toFixed(1)}h` : '0.0h';
+
+    // Real Recent Activities from engineer's tickets
+    const extractedActivities = [];
+    myTickets.forEach(t => {
+      if (t.history && t.history.length > 0) {
+        t.history.forEach(h => {
+          extractedActivities.push({
+            type: h.event.includes('RESOLVED') ? 'resolved' : h.event.includes('Assigned') ? 'assigned' : 'ticket',
+            description: `Ticket ${getDisplayTicketId(t)}: ${h.event}`,
+            user: h.user || user?.name || 'Engineer',
+            time: h.date ? new Date(h.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recently',
+            timestamp: h.date ? new Date(h.date).getTime() : 0,
+          });
+        });
+      } else {
+        extractedActivities.push({
+          type: 'assigned',
+          description: `Ticket ${getDisplayTicketId(t)} (${t.title}) assigned to ${user?.name || 'you'}`,
+          user: 'Routing Agent',
+          time: t.createdAt ? new Date(t.createdAt).toLocaleDateString() : 'Recently',
+          timestamp: t.createdAt ? new Date(t.createdAt).getTime() : 0,
+        });
+      }
+    });
+
+    extractedActivities.sort((a, b) => b.timestamp - a.timestamp);
+    const recentActivities = extractedActivities.slice(0, 6);
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const resolvedTodayCount = resolvedList.filter(t => t.updatedAt && new Date(t.updatedAt).toISOString().split('T')[0] === todayStr).length;
 
     return {
       overview: {
         totalTickets,
         resolvedTickets,
-        avgResponseTime: '2.5h',
-        satisfactionRate: '94%',
+        avgResponseTime: avgResTimeStr,
+        satisfactionRate,
         openTickets,
         inProgressTickets,
       },
       trends: {
-        ticketsTrend: 12,
-        resolutionTrend: 8,
-        responseTrend: -3,
-        satisfactionTrend: 5,
+        ticketsTrend: null,
+        resolutionTrend: null,
+        responseTrend: null,
+        satisfactionTrend: null,
       },
       statusDistribution,
       priorityDistribution,
-      recentActivities,
+      recentActivities: recentActivities.length > 0 ? recentActivities : [
+        {
+          type: 'assigned',
+          description: 'No ticket activity recorded yet for your account.',
+          user: user?.name || 'You',
+          time: 'Now',
+        }
+      ],
       performanceMetrics: {
-        avgResolutionTime: '3.2h',
-        ticketsPerDay: 12,
-        reopenedTickets: 3,
-        escalationRate: '8%',
+        avgResolutionTime: avgResTimeStr,
+        ticketsPerDay: resolvedTodayCount,
+        reopenedTickets: 0,
+        escalationRate: satisfactionRate,
       },
     };
   };
@@ -345,7 +385,7 @@ const Analytics = () => {
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center">
           <div className="w-16 h-16 border-4 border-cyan-500/30 border-t-cyan-500 rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-white/60">Loading analytics data...</p>
+          <p className="text-white/60">Loading engineer analytics...</p>
         </div>
       </div>
     );
@@ -360,10 +400,10 @@ const Analytics = () => {
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-white flex items-center gap-3">
             <DocumentChartBarIcon className="w-8 h-8 text-cyan-400" />
-            Analytics Dashboard
+            Engineer Console Analytics: {user?.name || 'Swathi'} 🛠️
           </h1>
-          <p className="text-white/50 mt-1">
-            Track performance metrics and insights for your support team
+          <p className="text-white/50 mt-1 text-sm">
+            Real-time performance metrics and SLA compliance for {user?.name || 'your assigned account'}.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -374,69 +414,64 @@ const Analytics = () => {
             <ArrowPathIcon className="w-5 h-5" />
             <span className="hidden sm:inline">Refresh</span>
           </button>
-          <button
-            onClick={() => navigate('/tickets/queue')}
-            className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-600 hover:to-emerald-600 text-white font-semibold rounded-xl shadow-lg shadow-cyan-500/30 transition-all duration-300 hover:shadow-cyan-500/40"
-          >
-            <TicketIcon className="w-5 h-5" />
-            <span>View Queue</span>
-          </button>
         </div>
       </div>
 
       {/* Overview Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
         <StatCard
-          title="Total Tickets"
+          title="Assigned Tickets"
           value={overview.totalTickets}
           icon={TicketIcon}
           color="cyan"
-          trend={trends.ticketsTrend}
+          subtitle="Total assigned"
         />
         <StatCard
           title="Resolved"
           value={overview.resolvedTickets}
           icon={CheckCircleIcon}
           color="emerald"
-          trend={trends.resolutionTrend}
+          subtitle="Completed"
         />
         <StatCard
-          title="Open"
+          title="Open Queue"
           value={overview.openTickets}
           icon={ExclamationTriangleIcon}
           color="yellow"
+          subtitle="Assigned / Open"
         />
         <StatCard
           title="In Progress"
           value={overview.inProgressTickets}
           icon={ClockIcon}
           color="indigo"
+          subtitle="Active work"
         />
         <StatCard
-          title="Avg Response"
+          title="Avg Resolution"
           value={overview.avgResponseTime}
           icon={ClockIcon}
           color="purple"
-          trend={trends.responseTrend}
+          subtitle="Real duration"
         />
         <StatCard
-          title="Satisfaction"
+          title="SLA Compliance"
           value={overview.satisfactionRate}
           icon={StarIcon}
           color="pink"
-          trend={trends.satisfactionTrend}
+          subtitle="On-time met rate"
         />
       </div>
 
       {/* Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         {/* Status Distribution Chart */}
-        <ChartCard title="Ticket Status Distribution" icon={ChartBarIcon}>
+        <ChartCard title="Your Ticket Status Distribution" icon={ChartBarIcon}>
           <StatusBar data={statusDistribution} />
         </ChartCard>
 
         {/* Priority Distribution Chart */}
-        <ChartCard title="Priority Distribution" icon={ExclamationTriangleIcon}>
+        <ChartCard title="Your Priority Distribution" icon={ExclamationTriangleIcon}>
           <PriorityChart data={priorityDistribution} />
         </ChartCard>
       </div>
@@ -448,7 +483,7 @@ const Analytics = () => {
           <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-6">
             <div className="flex items-center gap-2 mb-4">
               <UserIcon className="w-5 h-5 text-cyan-400" />
-              <h3 className="text-lg font-semibold text-white">Performance Metrics</h3>
+              <h3 className="text-lg font-semibold text-white">Personal Performance Metrics</h3>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <PerformanceMetric
@@ -456,28 +491,24 @@ const Analytics = () => {
                 value={performanceMetrics.avgResolutionTime}
                 icon={ClockIcon}
                 color="emerald"
-                trend={-5}
               />
               <PerformanceMetric
-                label="Tickets Per Day"
+                label="Resolved Today"
                 value={performanceMetrics.ticketsPerDay}
                 icon={ArrowTrendingUpIcon}
                 color="cyan"
-                trend={12}
               />
               <PerformanceMetric
-                label="Reopened Tickets"
-                value={performanceMetrics.reopenedTickets}
+                label="Active Workload"
+                value={overview.inProgressTickets + overview.openTickets}
                 icon={ArrowPathIcon}
                 color="yellow"
-                trend={-2}
               />
               <PerformanceMetric
-                label="Escalation Rate"
+                label="SLA Compliance Rate"
                 value={performanceMetrics.escalationRate}
                 icon={ExclamationTriangleIcon}
-                color="red"
-                trend={-1}
+                color="emerald"
               />
             </div>
           </div>

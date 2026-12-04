@@ -22,6 +22,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { ticketService } from '../../services/ticketService';
+import { getDisplayTicketId } from '../../utils/ticketUtils';
 
 // Status Badge Component
 const StatusBadge = ({ status }) => {
@@ -126,7 +127,7 @@ const TicketRow = ({ ticket, onClick, onDelete }) => {
       className="hover:bg-white/5 transition-colors cursor-pointer"
     >
       <td className="px-4 py-3 text-sm text-cyan-400 font-mono font-medium">
-        {ticket.id}
+        {getDisplayTicketId(ticket)}
       </td>
       <td className="px-4 py-3 text-sm text-white/80 font-medium max-w-[150px] truncate">
         {ticket.title}
@@ -191,19 +192,34 @@ const SupportDashboard = () => {
       const allTickets = await ticketService.getAll();
       setTickets(allTickets);
 
-      // Get tickets assigned to current engineer
-      const assigned = allTickets.filter(t => t.assignedTo?.id === user.id);
+      // Get tickets assigned ONLY to current engineer
+      const assigned = allTickets.filter(t => t.assignedTo?.id === user?.id || String(t.assignedTo?.id) === String(user?.id));
       setAssignedTickets(assigned);
 
-      // Calculate stats
-      const newStats = {
-        assigned: assigned.length,
-        open: allTickets.filter(t => t.status === 'Open').length,
-        inProgress: allTickets.filter(t => t.status === 'In Progress').length,
-        resolved: allTickets.filter(t => t.status === 'Resolved').length,
-        closed: allTickets.filter(t => t.status === 'Closed').length,
-      };
-      setStats(newStats);
+      const now = new Date();
+      const todayStr = new Date().toISOString().split('T')[0];
+
+      // Calculate stats specifically for the logged in engineer
+      const activeAssigned = assigned.filter(t => t.status !== 'Resolved' && t.status !== 'Closed' && t.status !== 'RESOLVED' && t.status !== 'CLOSED').length;
+      const inProgress = assigned.filter(t => t.status === 'In Progress' || t.status === 'IN_PROGRESS').length;
+      const resolvedToday = assigned.filter(t => {
+        const isRes = t.status === 'Resolved' || t.status === 'RESOLVED';
+        if (!isRes) return false;
+        const resDate = t.updatedAt ? new Date(t.updatedAt).toISOString().split('T')[0] : '';
+        return resDate === todayStr;
+      }).length;
+      const overdue = assigned.filter(t => {
+        const isNotDone = t.status !== 'Resolved' && t.status !== 'Closed' && t.status !== 'RESOLVED' && t.status !== 'CLOSED';
+        return isNotDone && t.slaDueAt && new Date(t.slaDueAt) < now;
+      }).length;
+
+      setStats({
+        assigned: activeAssigned,
+        inProgress,
+        resolvedToday,
+        overdue,
+        totalAssigned: assigned.length
+      });
     } catch (err) {
       showNotification(err.message || 'Failed to fetch dashboard data', 'error');
     } finally {
@@ -247,13 +263,15 @@ const SupportDashboard = () => {
   };
 
   const handleDeleteTicket = async (ticketId) => {
-    if (!window.confirm(`Are you sure you want to delete ticket #${ticketId}?`)) {
+    const targetTicket = assignedTickets.find(t => String(t.id) === String(ticketId));
+    const displayNum = targetTicket ? getDisplayTicketId(targetTicket) : `#${ticketId}`;
+    if (!window.confirm(`Are you sure you want to delete ticket ${displayNum}?`)) {
       return;
     }
     try {
       setLoading(true);
       await ticketService.delete(ticketId);
-      showNotification(`Ticket #${ticketId} deleted successfully`, 'success');
+      showNotification(`Ticket ${displayNum} deleted successfully`, 'success');
       await fetchDashboardData(); // Refresh list
     } catch (err) {
       showNotification(err.message || 'Failed to delete ticket', 'error');
@@ -297,55 +315,43 @@ const SupportDashboard = () => {
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard
           title="Assigned to Me"
           count={stats.assigned}
           icon={UserIcon}
           color="cyan"
-          subtitle="Active tickets"
+          subtitle="Active assigned tickets"
           onClick={handleViewAllTickets}
-        />
-        <StatCard
-          title="Open Queue"
-          count={stats.open}
-          icon={QueueListIcon}
-          color="yellow"
-          subtitle="Awaiting assignment"
-          onClick={handleAssignTicket}
         />
         <StatCard
           title="In Progress"
           count={stats.inProgress}
           icon={ClockIcon}
           color="indigo"
-          subtitle="Working on"
+          subtitle="Currently working on"
+          onClick={handleViewAllTickets}
         />
         <StatCard
-          title="Resolved"
-          count={stats.resolved}
+          title="Resolved Today"
+          count={stats.resolvedToday}
           icon={CheckCircleIcon}
           color="emerald"
-          subtitle="Completed"
+          subtitle="Completed today"
+          onClick={handleViewAllTickets}
         />
         <StatCard
-          title="Closed"
-          count={stats.closed}
-          icon={XCircleIcon}
-          color="purple"
-          subtitle="Verified"
+          title="Overdue"
+          count={stats.overdue}
+          icon={ExclamationTriangleIcon}
+          color="red"
+          subtitle="Past SLA target"
+          onClick={handleViewAllTickets}
         />
       </div>
 
       {/* Quick Actions */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <QuickActionCard
-          icon={QueueListIcon}
-          title="View Support Queue"
-          description="See all open tickets waiting for assignment"
-          onClick={handleAssignTicket}
-          color="cyan"
-        />
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <QuickActionCard
           icon={UserIcon}
           title="My Assigned Tickets"
@@ -356,15 +362,15 @@ const SupportDashboard = () => {
         <QuickActionCard
           icon={ChartBarIcon}
           title="Analytics Dashboard"
-          description="View performance metrics and reports"
+          description="View performance metrics and SLA compliance"
           onClick={() => navigate('/analytics')}
           color="indigo"
         />
         <QuickActionCard
-          icon={UserGroupIcon}
-          title="Team Overview"
-          description="See your team members and their status"
-          onClick={() => navigate('/team')}
+          icon={DocumentTextIcon}
+          title="Knowledge Base"
+          description="Search verified solution articles"
+          onClick={() => navigate('/knowledge-base')}
           color="purple"
         />
       </div>

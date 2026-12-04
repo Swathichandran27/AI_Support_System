@@ -1,4 +1,5 @@
 import apiClient, { isMockEnabled, mockDelay } from './apiClient';
+import { enrichTicketsWithUserNumbers } from '../utils/ticketUtils';
 
 // Helper to seed mock tickets in localStorage
 const seedMockTickets = () => {
@@ -299,10 +300,11 @@ export const ticketService = {
         });
       }
 
-      return tickets;
+      return enrichTicketsWithUserNumbers(tickets);
     } else {
       const response = await apiClient.get('/api/tickets', { params: filters });
-      return response.data.content || response.data; // Handle Spring Page<T>
+      const raw = response.data.content || response.data;
+      return enrichTicketsWithUserNumbers(raw);
     }
   },
 
@@ -310,12 +312,20 @@ export const ticketService = {
     if (isMockEnabled()) {
       await mockDelay(400);
       const tickets = JSON.parse(localStorage.getItem('mock_tickets') || '[]');
-      const ticket = tickets.find((t) => t.id === id);
+      const ticket = tickets.find((t) => String(t.id) === String(id));
       if (!ticket) throw { message: 'Ticket not found', status: 404 };
-      return ticket;
+      return enrichTicketsWithUserNumbers(ticket, tickets);
     } else {
       const response = await apiClient.get(`/api/tickets/${id}`);
-      return response.data;
+      let ticket = response.data;
+      try {
+        const all = await apiClient.get('/api/tickets');
+        const allTickets = all.data.content || all.data;
+        ticket = enrichTicketsWithUserNumbers(ticket, allTickets);
+      } catch (e) {
+        ticket = enrichTicketsWithUserNumbers(ticket);
+      }
+      return ticket;
     }
   },
 
@@ -323,10 +333,10 @@ export const ticketService = {
     if (isMockEnabled()) {
       await mockDelay(600);
       const user = JSON.parse(localStorage.getItem('user') || '{}');
-      let tickets = JSON.parse(localStorage.getItem('mock_tickets') || '[]');
+      let allTickets = JSON.parse(localStorage.getItem('mock_tickets') || '[]');
 
       // Filter by current user
-      tickets = tickets.filter((t) => t.createdBy.id === user.id);
+      let tickets = allTickets.filter((t) => t.createdBy.id === user.id);
 
       // Search & filters
       if (filters.search) {
@@ -362,10 +372,17 @@ export const ticketService = {
         });
       }
 
-      return tickets;
+      return enrichTicketsWithUserNumbers(tickets, allTickets);
     } else {
       const response = await apiClient.get('/api/tickets/my', { params: filters });
-      return response.data.content || response.data; // Handle Spring Page<T>
+      const raw = response.data.content || response.data;
+      try {
+        const all = await apiClient.get('/api/tickets');
+        const allTickets = all.data.content || all.data;
+        return enrichTicketsWithUserNumbers(raw, allTickets);
+      } catch (e) {
+        return enrichTicketsWithUserNumbers(raw);
+      }
     }
   },
 
@@ -551,6 +568,33 @@ export const ticketService = {
     }
   },
 
+  addResolutionNotes: async (ticketId, notes) => {
+    const noteText = typeof notes === 'string' ? notes : (notes?.notes || '');
+    if (isMockEnabled()) {
+      await mockDelay(400);
+      const tickets = JSON.parse(localStorage.getItem('mock_tickets') || '[]');
+      const ticketIndex = tickets.findIndex((t) => String(t.id) === String(ticketId));
+      if (ticketIndex !== -1) {
+        tickets[ticketIndex].resolutionNotes = noteText;
+        tickets[ticketIndex].status = 'Resolved';
+        localStorage.setItem('mock_tickets', JSON.stringify(tickets));
+        return tickets[ticketIndex];
+      }
+      return null;
+    } else {
+      try {
+        const response = await apiClient.put(`/api/tickets/${ticketId}/resolution`, noteText, {
+          headers: { 'Content-Type': 'text/plain' }
+        });
+        return response.data;
+      } catch (e) {
+        console.warn(`text/plain failed for resolution notes, trying json body:`, e);
+        const response = await apiClient.put(`/api/tickets/${ticketId}/resolution`, { notes: noteText });
+        return response.data;
+      }
+    }
+  },
+
   getResolutionRecommendation: async (ticketId) => {
     if (isMockEnabled()) {
       await mockDelay(600);
@@ -584,6 +628,191 @@ export const ticketService = {
           return response.data.resolutionResult;
         }
         throw e;
+      }
+    }
+  },
+
+  resolveDuplicateReview: async (ticketId, confirmed) => {
+    if (isMockEnabled()) {
+      await mockDelay(400);
+      const tickets = JSON.parse(localStorage.getItem('mock_tickets') || '[]');
+      const ticketIndex = tickets.findIndex((t) => String(t.id) === String(ticketId));
+      if (ticketIndex !== -1) {
+        if (confirmed) {
+          const masterId = tickets[ticketIndex].possibleDuplicateOfTicketId || tickets[ticketIndex].duplicateOfTicketId;
+          tickets[ticketIndex].isDuplicate = true;
+          tickets[ticketIndex].duplicateOfTicketId = masterId;
+          tickets[ticketIndex].possibleDuplicateOfTicketId = null;
+          tickets[ticketIndex].needsHumanReview = false;
+        } else {
+          tickets[ticketIndex].isDuplicate = false;
+          tickets[ticketIndex].possibleDuplicateOfTicketId = null;
+          tickets[ticketIndex].needsHumanReview = false;
+        }
+        localStorage.setItem('mock_tickets', JSON.stringify(tickets));
+        return tickets[ticketIndex];
+      }
+      return null;
+    } else {
+      const response = await apiClient.post(`/api/tickets/${ticketId}/resolve-duplicate-review`, { confirmed });
+      return response.data;
+    }
+  },
+
+  linkToMaster: async (ticketId, masterTicketId) => {
+    if (isMockEnabled()) {
+      await mockDelay(400);
+      const tickets = JSON.parse(localStorage.getItem('mock_tickets') || '[]');
+      const targetIndex = tickets.findIndex((t) => String(t.id) === String(ticketId));
+      const masterIndex = tickets.findIndex((t) => String(t.id) === String(masterTicketId));
+      if (targetIndex !== -1 && masterIndex !== -1) {
+        tickets[targetIndex].isDuplicate = true;
+        tickets[targetIndex].duplicateOfTicketId = masterTicketId;
+        tickets[targetIndex].possibleDuplicateOfTicketId = null;
+        tickets[targetIndex].needsHumanReview = false;
+
+        tickets[masterIndex].isMasterIncident = true;
+        const count = tickets.filter(t => String(t.duplicateOfTicketId) === String(masterTicketId)).length + 1;
+        tickets[masterIndex].affectedUsersCount = count;
+        localStorage.setItem('mock_tickets', JSON.stringify(tickets));
+        return tickets[targetIndex];
+      }
+      return null;
+    } else {
+      try {
+        const response = await apiClient.post(`/api/tickets/${ticketId}/link-master?masterTicketId=${masterTicketId}`);
+        return response.data;
+      } catch (e) {
+        console.warn(`link-master endpoint fallback to resolve-duplicate-review:`, e);
+        const response = await apiClient.post(`/api/tickets/${ticketId}/resolve-duplicate-review`, { confirmed: true });
+        return response.data;
+      }
+    }
+  },
+
+  runRouting: async (ticketId, ticketData = {}) => {
+    if (isMockEnabled()) {
+      await mockDelay(600);
+      const tickets = JSON.parse(localStorage.getItem('mock_tickets') || '[]');
+      const ticketIndex = tickets.findIndex((t) => String(t.id) === String(ticketId));
+      if (ticketIndex !== -1) {
+        const cat = (ticketData.category || tickets[ticketIndex].category || '').toUpperCase();
+        let selectedEng = { id: 4, name: 'Swathi', email: 'swathi@gmail.com', team: 'Software Support' };
+
+        if (cat.includes('NETWORK') || cat.includes('VPN')) {
+          selectedEng = { id: 2, name: 'Bob Johnson', email: 'bob.support@company.com', team: 'Network Support' };
+        } else if (cat.includes('HARDWARE')) {
+          selectedEng = { id: 9, name: 'Thirisha', email: 'thirisha@gmail.com', team: 'Hardware Support' };
+        } else if (cat.includes('EMAIL')) {
+          selectedEng = { id: 10, name: 'mani', email: 'mani@gmail.com', team: 'Email Support' };
+        } else if (cat.includes('PASSWORD') || cat.includes('OTHER')) {
+          selectedEng = { id: 11, name: 'deepa', email: 'deepa@gmail.com', team: 'Access Management' };
+        }
+
+        tickets[ticketIndex].status = 'Assigned';
+        tickets[ticketIndex].assignedTo = { id: selectedEng.id, name: selectedEng.name, email: selectedEng.email };
+        tickets[ticketIndex].routingResult = {
+          ticketId: ticketId,
+          assignedTeam: selectedEng.team,
+          assignedEngineer: { engineerId: selectedEng.id, name: selectedEng.name },
+          routingDecision: 'TICKET_ASSIGNED',
+          assignmentStatus: 'ASSIGNED',
+          requiresEscalation: false,
+          reason: `Ticket successfully assigned to ${selectedEng.name} (${selectedEng.team}).`
+        };
+        tickets[ticketIndex].routingNotification = {
+          ticketId: ticketId,
+          routingConfirmation: {
+            assignedTeam: selectedEng.team,
+            assignedEngineer: { engineerId: selectedEng.id, name: selectedEng.name },
+            assignmentStatus: 'ASSIGNED',
+            routingDecision: 'TICKET_ASSIGNED'
+          },
+          notification: {
+            notificationType: 'TICKET_ASSIGNED',
+            recipientId: selectedEng.id,
+            recipientName: selectedEng.name,
+            notificationStatus: 'NOTIFICATION_READY'
+          }
+        };
+        localStorage.setItem('mock_tickets', JSON.stringify(tickets));
+        return tickets[ticketIndex];
+      }
+      return null;
+    } else {
+      // Step 1: Execute Routing Agent via /api/tickets/{id}/route or direct /routingContext API
+      let routingResult = null;
+      try {
+        const resp = await apiClient.post(`/api/tickets/${ticketId}/route`);
+        return resp.data;
+      } catch (err) {
+        console.warn(`Spring Boot route endpoint returned error (${err.message}). Executing direct FastAPI /routingContext + /notifyRouting...`, err);
+
+        // Fallback: Call FastAPI /routingContext directly
+        const routingReqBody = {
+          ticketId: isNaN(Number(ticketId)) ? ticketId : Number(ticketId),
+          title: ticketData.title || '',
+          description: ticketData.description || '',
+          category: ticketData.category ? String(ticketData.category).toUpperCase() : 'OTHER',
+          priority: ticketData.priority ? String(ticketData.priority).toUpperCase() : 'MEDIUM',
+          executeAssignment: true
+        };
+
+        const routingResp = await fetch('http://127.0.0.1:8000/routingContext', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(routingReqBody)
+        });
+
+        if (!routingResp.ok) {
+          throw new Error(`Routing Agent (/routingContext) failed with status ${routingResp.status}`);
+        }
+        routingResult = await routingResp.json();
+      }
+
+      // Step 2: Execute Step 6 Notification Service via /notifyRouting
+      let notificationResult = null;
+      if (routingResult) {
+        try {
+          const notifyResp = await fetch('http://127.0.0.1:8000/notifyRouting', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(routingResult)
+          });
+          if (notifyResp.ok) {
+            notificationResult = await notifyResp.json();
+          }
+        } catch (e) {
+          console.warn('Step 6 Notification Service failed:', e);
+        }
+
+        // Step 3: Persist assignment in Spring Boot DB if engineer selected
+        const selectedEng = routingResult.assignedEngineer || routingResult.selectedEngineer;
+        if (selectedEng && selectedEng.engineerId) {
+          try {
+            await apiClient.put(`/api/tickets/${ticketId}/assign?assignedToId=${selectedEng.engineerId}`);
+          } catch (e) {
+            console.warn('Failed to persist assignment in Spring Boot DB:', e);
+          }
+        }
+
+        // Fetch refreshed ticket details from Spring Boot
+        try {
+          const updatedTicket = await apiClient.get(`/api/tickets/${ticketId}`);
+          return {
+            ...updatedTicket.data,
+            routingResult: routingResult,
+            routingNotification: notificationResult
+          };
+        } catch (e) {
+          return {
+            id: ticketId,
+            status: routingResult.assignmentStatus === 'ASSIGNED' ? 'ASSIGNED' : 'OPEN',
+            assignedTo: selectedEng ? { id: selectedEng.engineerId, name: selectedEng.name } : null,
+            routingResult: routingResult,
+            routingNotification: notificationResult
+          };
+        }
       }
     }
   },

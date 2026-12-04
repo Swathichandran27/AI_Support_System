@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { ticketService } from '../../services/ticketService';
+import { getDisplayTicketId } from '../../utils/ticketUtils';
 
 // Status Badge Component
 const StatusBadge = ({ status }) => {
@@ -116,12 +117,33 @@ const EmployeeDashboard = () => {
     recentTickets: [],
   });
 
+  const normalizeStatus = (status) => {
+    if (!status) return 'Open';
+    const s = String(status).toUpperCase().replace(/[\s_]+/g, '');
+    if (s === 'OPEN') return 'Open';
+    if (s === 'ASSIGNED') return 'Assigned';
+    if (s === 'INPROGRESS') return 'In Progress';
+    if (s === 'RESOLVED') return 'Resolved';
+    if (s === 'CLOSED') return 'Closed';
+    return 'Open';
+  };
+
   useEffect(() => {
     const fetchSummary = async () => {
       try {
         setLoading(true);
-        const data = await ticketService.getDashboardSummary();
-        setSummary(data);
+        const tickets = await ticketService.getMyTickets();
+        const counts = { Open: 0, Assigned: 0, 'In Progress': 0, Resolved: 0, Closed: 0 };
+        tickets.forEach(ticket => {
+          const key = normalizeStatus(ticket.status);
+          counts[key] = (counts[key] || 0) + 1;
+        });
+
+        const recentTickets = [...tickets]
+          .sort((a, b) => new Date(b.createdAt || b.createdDate || 0) - new Date(a.createdAt || a.createdDate || 0))
+          .slice(0, 5);
+
+        setSummary({ counts, recentTickets });
       } catch (err) {
         showNotification(err.message || 'Failed to fetch dashboard data', 'error');
       } finally {
@@ -249,7 +271,7 @@ const EmployeeDashboard = () => {
                         className="hover:bg-white/5 transition-colors cursor-pointer"
                       >
                         <td className="px-4 py-3 text-sm text-cyan-400 font-mono font-medium">
-                          {ticket.id}
+                          {getDisplayTicketId(ticket)}
                         </td>
                         <td className="px-4 py-3 text-sm text-white/80 font-medium max-w-[150px] truncate">
                           {ticket.title}

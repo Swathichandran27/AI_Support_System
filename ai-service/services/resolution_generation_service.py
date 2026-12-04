@@ -8,23 +8,23 @@ load_dotenv()
 class ResolutionGenerationService:
     """
     Resolution Agent Step 3: LLM-based Candidate Resolution Generation.
-    Uses Gemini LLM to suggest candidate troubleshooting steps and safety factors.
+    Uses Groq LLM to suggest candidate troubleshooting steps and safety factors.
     """
 
     def __init__(self):
-        self.api_key = os.getenv("GEMINI_API_KEY", "")
+        self.api_key = os.getenv("GROQ_API_KEY", "")
         self.client = None
 
         if self.api_key:
             try:
-                from google import genai
-                self.client = genai.Client(api_key=self.api_key)
+                from groq import Groq
+                self.client = Groq(api_key=self.api_key, timeout=30.0)
             except Exception as e:
-                print(f"[ResolutionGenerationService] Could not initialize google-genai client: {e}")
+                print(f"[ResolutionGenerationService] Could not initialize Groq client: {e}")
 
     def generate_resolution(self, context: dict) -> dict:
         """
-        Generates a candidate IT support resolution and its safety properties using Gemini LLM.
+        Generates a candidate IT support resolution and its safety properties using Groq LLM.
         Returns a dict containing:
           - success (bool)
           - action (str)
@@ -39,7 +39,7 @@ class ResolutionGenerationService:
           - error (str, optional)
         """
         if not self.client:
-            print("[ResolutionGenerationService] Gemini client unavailable. Using fallback candidate generator.")
+            print("[ResolutionGenerationService] Groq client unavailable. Using fallback candidate generator.")
             return self._get_demo_fallback_resolution(context)
 
         title = context.get("title") or context.get("issue", "")
@@ -90,11 +90,16 @@ IMPORTANT SAFETY RULES:
 """
 
         try:
-            response = self.client.models.generate_content(
-                model="gemini-1.5-flash",
-                contents=prompt,
+            chat_completion = self.client.chat.completions.create(
+                messages=[
+                    {
+                        "role": "user",
+                        "content": prompt,
+                    }
+                ],
+                model="openai/gpt-oss-20b",
             )
-            raw_text = response.text.strip() if response and response.text else ""
+            raw_text = chat_completion.choices[0].message.content.strip() if chat_completion and chat_completion.choices else ""
             parsed = self._parse_json_response(raw_text)
             if not parsed:
                 return self._get_demo_fallback_resolution(context)
@@ -102,7 +107,7 @@ IMPORTANT SAFETY RULES:
             return self._format_success_response(parsed)
 
         except Exception as e:
-            print(f"[ResolutionGenerationService] Exception during Gemini generation: {e}. Falling back to demo candidate generator.")
+            print(f"[ResolutionGenerationService] Exception during Groq generation: {e}. Falling back to demo candidate generator.")
             return self._get_demo_fallback_resolution(context)
 
     def _get_demo_fallback_resolution(self, context: dict) -> dict:

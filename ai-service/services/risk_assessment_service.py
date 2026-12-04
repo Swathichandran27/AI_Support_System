@@ -9,7 +9,7 @@ class RiskAssessmentService:
 
         reversible = action_context.get("reversible")
         requires_admin = action_context.get("requiresAdmin")
-        affects_config = action_context.get("affectsSystemConfiguration")
+        affects_config = action_context.get("affectsSystemConfiguration") 
         affects_user_data = action_context.get("affectsUserData")
         affects_multi_users = action_context.get("affectsMultipleUsers")
         service_impact = action_context.get("serviceImpact")

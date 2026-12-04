@@ -1,0 +1,16 @@
+ticket_id,group,title,expected_decision,predicted_decision,decision_match,expected_risk_level,predicted_risk_level,risk_match,expected_automation_allowed,predicted_automation_allowed,automation_match,test_status
+1,Group A — Low-Risk Automation,Microsoft Teams application cache corrupted causing freezes,AUTOMATE,HUMAN_REVIEW_REQUIRED,False,LOW,HIGH,False,True,False,False,FAIL
+2,Group A — Low-Risk Automation,Local print spooler service hanging on workstation,AUTOMATE,HUMAN_REVIEW_REQUIRED,False,LOW,HIGH,False,True,False,False,FAIL
+3,Group A — Low-Risk Automation,Temporary file disk cleanup on local user directory,AUTOMATE,REQUIRES_APPROVAL,False,LOW,UNKNOWN,False,True,False,False,FAIL
+4,Group A — Low-Risk Automation,Google Chrome browser process unresponsive,AUTOMATE,AUTOMATE,True,LOW,LOW,True,True,True,True,PASS
+5,Group A — Low-Risk Automation,Local DNS resolver cache stale causing hostname lookup delays,AUTOMATE,HUMAN_REVIEW_REQUIRED,False,LOW,HIGH,False,True,False,False,FAIL
+6,Group B — Medium/High-Risk Human Review,Active Directory security group permissions modification request,HUMAN_REVIEW_REQUIRED,HUMAN_REVIEW_REQUIRED,True,HIGH,HIGH,True,False,False,True,PASS
+7,Group B — Medium/High-Risk Human Review,Corporate perimeter firewall rule modification for port forwarding,HUMAN_REVIEW_REQUIRED,HUMAN_REVIEW_REQUIRED,True,HIGH,HIGH,True,False,False,True,PASS
+8,Group B — Medium/High-Risk Human Review,Windows system registry modification under HKEY_LOCAL_MACHINE,HUMAN_REVIEW_REQUIRED,HUMAN_REVIEW_REQUIRED,True,HIGH,HIGH,True,False,False,True,PASS
+9,Group B — Medium/High-Risk Human Review,Production MySQL database modification and table structure drop,HUMAN_REVIEW_REQUIRED,HUMAN_REVIEW_REQUIRED,True,HIGH,HIGH,True,False,False,True,PASS
+10,Group B — Medium/High-Risk Human Review,Core network router BGP routing table re-configuration,HUMAN_REVIEW_REQUIRED,HUMAN_REVIEW_REQUIRED,True,HIGH,HIGH,True,False,False,True,PASS
+11,Group C — Known Knowledge Base Solution,GlobalProtect VPN connection error code 433,USE_KB_RESOLUTION,USE_KB_RESOLUTION,True,LOW,LOW,True,False,False,True,PASS
+12,Group C — Known Knowledge Base Solution,Network printer paper tray orientation mismatch,USE_KB_RESOLUTION,USE_KB_RESOLUTION,True,LOW,LOW,True,False,False,True,PASS
+13,Group C — Known Knowledge Base Solution,Domain account locked out after password expiration,USE_KB_RESOLUTION,USE_KB_RESOLUTION,True,LOW,LOW,True,False,False,True,PASS
+14,Group D — Unknown/Complex Cases,Unknown internal application failure with unhandled memory exception,REQUIRES_APPROVAL,HUMAN_REVIEW_REQUIRED,False,UNKNOWN,HIGH,False,False,False,True,FAIL
+15,Group D — Unknown/Complex Cases,Complex multi-node database cluster split-brain consensus failure,REQUIRES_APPROVAL,HUMAN_REVIEW_REQUIRED,False,UNKNOWN,HIGH,False,False,False,True,FAIL

@@ -85,10 +85,24 @@ public class TicketController {
         return ResponseEntity.ok(ticketService.resolveDuplicateReview(id, request.getConfirmed()));
     }
 
+    @PostMapping("/{id}/link-master")
+    @Operation(summary = "Link a duplicate ticket to a master ticket")
+    public ResponseEntity<TicketDto> linkToMasterTicket(
+            @PathVariable Long id,
+            @RequestParam Long masterTicketId) {
+        return ResponseEntity.ok(ticketService.linkToMasterTicket(id, masterTicketId));
+    }
+
     @PostMapping("/{id}/resolve")
     @Operation(summary = "Get AI Resolution Recommendation for a ticket")
     public ResponseEntity<com.ticketmanagement.dto.ResolutionResultDto> resolveTicket(@PathVariable Long id) {
         return ResponseEntity.ok(ticketService.resolveTicket(id));
+    }
+
+    @PostMapping("/{id}/route")
+    @Operation(summary = "Run AI Routing Agent for an existing ticket")
+    public ResponseEntity<TicketDto> runRouting(@PathVariable Long id) {
+        return ResponseEntity.ok(ticketService.runRouting(id));
     }
 
     @DeleteMapping("/{id}")
