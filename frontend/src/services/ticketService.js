@@ -740,80 +740,11 @@ export const ticketService = {
       }
       return null;
     } else {
-      // Step 1: Execute Routing Agent via /api/tickets/{id}/route or direct /routingContext API
-      let routingResult = null;
-      try {
-        const resp = await apiClient.post(`/api/tickets/${ticketId}/route`);
-        return resp.data;
-      } catch (err) {
-        console.warn(`Spring Boot route endpoint returned error (${err.message}). Executing direct FastAPI /routingContext + /notifyRouting...`, err);
+      const response = await apiClient.post(
+        `/api/tickets/${ticketId}/route`
+      );
 
-        // Fallback: Call FastAPI /routingContext directly
-        const routingReqBody = {
-          ticketId: isNaN(Number(ticketId)) ? ticketId : Number(ticketId),
-          title: ticketData.title || '',
-          description: ticketData.description || '',
-          category: ticketData.category ? String(ticketData.category).toUpperCase() : 'OTHER',
-          priority: ticketData.priority ? String(ticketData.priority).toUpperCase() : 'MEDIUM',
-          executeAssignment: true
-        };
-
-        const routingResp = await fetch('http://127.0.0.1:8000/routingContext', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(routingReqBody)
-        });
-
-        if (!routingResp.ok) {
-          throw new Error(`Routing Agent (/routingContext) failed with status ${routingResp.status}`);
-        }
-        routingResult = await routingResp.json();
-      }
-
-      // Step 2: Execute Step 6 Notification Service via /notifyRouting
-      let notificationResult = null;
-      if (routingResult) {
-        try {
-          const notifyResp = await fetch('http://127.0.0.1:8000/notifyRouting', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(routingResult)
-          });
-          if (notifyResp.ok) {
-            notificationResult = await notifyResp.json();
-          }
-        } catch (e) {
-          console.warn('Step 6 Notification Service failed:', e);
-        }
-
-        // Step 3: Persist assignment in Spring Boot DB if engineer selected
-        const selectedEng = routingResult.assignedEngineer || routingResult.selectedEngineer;
-        if (selectedEng && selectedEng.engineerId) {
-          try {
-            await apiClient.put(`/api/tickets/${ticketId}/assign?assignedToId=${selectedEng.engineerId}`);
-          } catch (e) {
-            console.warn('Failed to persist assignment in Spring Boot DB:', e);
-          }
-        }
-
-        // Fetch refreshed ticket details from Spring Boot
-        try {
-          const updatedTicket = await apiClient.get(`/api/tickets/${ticketId}`);
-          return {
-            ...updatedTicket.data,
-            routingResult: routingResult,
-            routingNotification: notificationResult
-          };
-        } catch (e) {
-          return {
-            id: ticketId,
-            status: routingResult.assignmentStatus === 'ASSIGNED' ? 'ASSIGNED' : 'OPEN',
-            assignedTo: selectedEng ? { id: selectedEng.engineerId, name: selectedEng.name } : null,
-            routingResult: routingResult,
-            routingNotification: notificationResult
-          };
-        }
-      }
+      return response.data;
     }
   },
 };

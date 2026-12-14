@@ -1,3 +1,4 @@
+import EndpointExecutionPanel from '../../components/EndpointExecutionPanel';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
@@ -231,26 +232,33 @@ const TicketDetails = () => {
 
   const [resolving, setResolving] = useState(false);
 
+  // const handleExecuteResolution = async () => {
+  //   try {
+  //     setResolving(true);
+  //     const updatedTicket = await ticketService.updateStatus(id, 'RESOLVED');
+  //     if (updatedTicket) {
+  //       setTicket(updatedTicket);
+  //       notificationService.add({
+  //         type: 'AI_AUTO_RESOLVED',
+  //         title: '⚡ Ticket Auto-Resolved',
+  //         message: `Your ticket #${id} was automatically resolved by the Resolution Agent.`,
+  //         ticketId: id
+  //       });
+  //       showNotification('Ticket status successfully updated to RESOLVED in database!', 'success');
+  //     }
+  //   } catch (err) {
+  //     showNotification(err.message || 'Resolution failed. Ticket remains IN_PROGRESS.', 'error');
+  //   } finally {
+  //     setResolving(false);
+  //   }
+  // };
+
   const handleExecuteResolution = async () => {
-    try {
-      setResolving(true);
-      const updatedTicket = await ticketService.updateStatus(id, 'RESOLVED');
-      if (updatedTicket) {
-        setTicket(updatedTicket);
-        notificationService.add({
-          type: 'AI_AUTO_RESOLVED',
-          title: '⚡ Ticket Auto-Resolved',
-          message: `Your ticket #${id} was automatically resolved by the Resolution Agent.`,
-          ticketId: id
-        });
-        showNotification('Ticket status successfully updated to RESOLVED in database!', 'success');
-      }
-    } catch (err) {
-      showNotification(err.message || 'Resolution failed. Ticket remains IN_PROGRESS.', 'error');
-    } finally {
-      setResolving(false);
-    }
-  };
+  showNotification(
+    'Automatic execution is currently disabled. The resolution must be executed and verified before closing the ticket.',
+    'error'
+  );
+};
 
   const [routingLoading, setRoutingLoading] = useState(false);
   const [engineerNotes, setEngineerNotes] = useState('');
@@ -617,8 +625,18 @@ const TicketDetails = () => {
               loading={aiLoading}
               error={aiError}
               ticketStatus={ticket.status}
-              onExecuteResolution={handleExecuteResolution}
-              resolving={resolving}
+            />
+
+            <EndpointExecutionPanel
+              key={ticket.id}
+              ticket={ticket}
+              ticketId={id}
+              resolutionResult={
+                aiLoading || aiError
+                  ? null
+                  : resolutionResult || ticket.resolutionResult
+              }
+              onTicketUpdated={fetchTicket}
             />
 
             {/* ROUTING INFORMATION CARD */}
@@ -636,7 +654,7 @@ const TicketDetails = () => {
 
               {ticket.status?.toLowerCase() === 'resolved' || ticket.status?.toLowerCase() === 'closed' ? (
                 <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium flex items-center justify-between">
-                  <span>✅ Ticket Automatically Resolved by Resolution Agent — No Support Routing Required.</span>
+                  <span>✅ Ticket Resolved — See resolution notes and execution history.</span>
                   <span className="bg-emerald-500/20 px-2 py-0.5 rounded font-bold uppercase text-[10px]">Resolved</span>
                 </div>
               ) : (

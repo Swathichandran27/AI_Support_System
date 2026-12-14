@@ -1,31 +1,39 @@
 package com.ticketmanagement.service.impl;
 
-import com.ticketmanagement.dto.TicketCreateRequest;
-import com.ticketmanagement.dto.TicketDto;
-import com.ticketmanagement.entity.Category;
-import com.ticketmanagement.entity.Priority;
-import com.ticketmanagement.entity.Role;
-import com.ticketmanagement.entity.Status;
-import com.ticketmanagement.entity.Ticket;
-import com.ticketmanagement.entity.TicketHistory;
-import com.ticketmanagement.entity.User;
+import com.ticketmanagement.dto.*;
+import com.ticketmanagement.entity.*;
 import com.ticketmanagement.exception.ResourceNotFoundException;
 import com.ticketmanagement.mapper.DtoMapper;
+import com.ticketmanagement.repository.ExecutionRequestRepository;
 import com.ticketmanagement.repository.TicketHistoryRepository;
 import com.ticketmanagement.repository.TicketRepository;
 import com.ticketmanagement.repository.UserRepository;
+import com.ticketmanagement.security.CustomUserDetails;
 import com.ticketmanagement.service.AIAssistanceService;
 import com.ticketmanagement.service.TicketService;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -35,46 +43,179 @@ public class TicketServiceImpl implements TicketService {
     private final TicketRepository ticketRepository;
     private final UserRepository userRepository;
     private final TicketHistoryRepository ticketHistoryRepository;
+    private final ExecutionRequestRepository executionRequestRepository;
     private final DtoMapper dtoMapper;
     private final AIAssistanceService aiAssistanceService;
 
+    private static final Set<ExecutionStatus> ACTIVE_EXECUTION_STATUSES =
+            EnumSet.of(
+                    ExecutionStatus.PENDING_APPROVAL,
+                    ExecutionStatus.QUEUED,
+                    ExecutionStatus.AWAITING_CONSENT,
+                    ExecutionStatus.EXECUTING,
+                    ExecutionStatus.AWAITING_VERIFICATION
+            );
+
+    // =====================================================
+    // AUTHENTICATION AND AUTHORIZATION
+    // =====================================================
+
     private User getAuthenticatedUser() {
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found"));
+
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal()
+                instanceof CustomUserDetails)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Authentication required"
+            );
+        }
+
+        return userRepository.findByEmail(authentication.getName())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Authenticated user not found"
+                ));
     }
+
+    private void requireSupport(User user) {
+
+        if (user.getRole() != Role.SUPPORT || !user.isActive()) {
+
+            throw new AccessDeniedException(
+                    "Only support engineers can perform this operation"
+            );
+        }
+    }
+
+    private void requireTicketAccess(Ticket ticket, User user) {
+
+        if (user.getRole() == Role.SUPPORT && user.isActive()) {
+            return;
+        }
+
+        if (user.getRole() == Role.EMPLOYEE
+                && ticket.getCreatedBy() != null
+                && ticket.getCreatedBy().getId().equals(user.getId())) {
+
+            return;
+        }
+
+        throw new AccessDeniedException(
+                "You do not have access to this ticket"
+        );
+    }
+
+    private void requireAssignedEngineer(Ticket ticket, User user) {
+
+        requireSupport(user);
+
+        if (ticket.getAssignedTo() == null
+                || !ticket.getAssignedTo().getId().equals(user.getId())) {
+
+            throw new AccessDeniedException(
+                    "Only the assigned support engineer can perform this operation"
+            );
+        }
+    }
+
+    private Ticket findTicket(Long id) {
+
+        return ticketRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Ticket not found"));
+    }
+
+    private Ticket findTicketForUpdate(Long id) {
+
+        return ticketRepository.findByIdForUpdate(id)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Ticket not found"));
+    }
+
+    private boolean isFinished(Ticket ticket) {
+
+        return ticket.getStatus() == Status.RESOLVED
+                || ticket.getStatus() == Status.CLOSED;
+    }
+
+    private void requireActiveTicket(Ticket ticket) {
+
+        if (isFinished(ticket)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Ticket is already resolved or closed"
+            );
+        }
+    }
+
+    private boolean hasActiveExecution(Long ticketId) {
+
+        return executionRequestRepository.existsByTicket_IdAndStatusIn(
+                ticketId,
+                ACTIVE_EXECUTION_STATUSES
+        );
+    }
+
+    private boolean hasExecutionHistory(Long ticketId) {
+
+        return !executionRequestRepository
+                .findByTicket_IdOrderByCreatedAtDesc(ticketId)
+                .isEmpty();
+    }
+
+    private void requireNoActiveExecution(Ticket ticket) {
+
+        if (hasActiveExecution(ticket.getId())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Ticket has an active execution request. "
+                            + "Complete or cancel the request first."
+            );
+        }
+    }
+
+    // =====================================================
+    // TICKET CREATION
+    // =====================================================
 
     @Override
     @Transactional
     public TicketDto createTicket(TicketCreateRequest request) {
+
         User currentUser = getAuthenticatedUser();
 
         Ticket ticket = Ticket.builder()
                 .title(request.getTitle())
                 .description(request.getDescription())
-                .category(request.getCategory() != null ? request.getCategory() : Category.OTHER)
-                .priority(request.getPriority() != null ? request.getPriority() : Priority.MEDIUM)
+                .category(request.getCategory() != null
+                        ? request.getCategory() : Category.OTHER)
+                .priority(request.getPriority() != null
+                        ? request.getPriority() : Priority.MEDIUM)
                 .status(Status.OPEN)
                 .createdBy(currentUser)
                 .attachmentUrl(request.getAttachmentUrl())
                 .forceCreate(request.getForceCreate())
                 .build();
 
-        // ── Knowledge + Analysis Agent orchestration ───────────────────────────
-        // This single call enforces the full strict flow internally:
-        // Embedding (once) → Knowledge Agent → (if no match) Analysis Agent
+        // STEP 1: Knowledge and Analysis Agents
+
         aiAssistanceService.predictCategoryAndPriority(ticket);
 
-        // ── KNOWLEDGE GATE: stop here if a known solution was found ────────────
-        // createTicketNeeded == false means the AI service found a knowledge base
-        // document with cosine similarity >= 0.80. No ticket should be persisted.
-        // If AI found a knowledge-base solution, normally we suppress ticket creation.
-        // However, allow callers to force creation (user clicked "Create Ticket
-        // Anyway").
-        if (Boolean.FALSE.equals(ticket.getCreateTicketNeeded()) && !Boolean.TRUE.equals(ticket.getForceCreate())) {
-            log.info("[TicketService] Knowledge match found for '{}'. Suppressing ticket creation. " +
-                    "Returning existing solution (docId={}, similarity={}).",
-                    ticket.getTitle(), ticket.getKnowledgeDocId(), ticket.getKnowledgeSimilarity());
+        if (Boolean.FALSE.equals(ticket.getCreateTicketNeeded())
+                && !Boolean.TRUE.equals(ticket.getForceCreate())) {
+
+            log.info(
+                    "Knowledge match found. Ticket creation suppressed."
+            );
+
             return TicketDto.builder()
                     .title(ticket.getTitle())
                     .description(ticket.getDescription())
@@ -83,578 +224,1242 @@ public class TicketServiceImpl implements TicketService {
                     .knowledgeSimilarity(ticket.getKnowledgeSimilarity())
                     .knowledgeDocId(ticket.getKnowledgeDocId())
                     .build();
-        } else if (Boolean.FALSE.equals(ticket.getCreateTicketNeeded())
-                && Boolean.TRUE.equals(ticket.getForceCreate())) {
-            log.info(
-                    "[TicketService] Knowledge match found for '{}' but forceCreate=true; continuing with ticket creation.",
-                    ticket.getTitle());
-            // Proceed with ticket creation. The transient knowledgeSolution remains
-            // available on the Ticket DTO
-            // so callers can still show the suggested resolution alongside the created
-            // ticket if desired.
         }
 
-        // ── Normal ticket creation flow (no knowledge match) ───────────────────
-        // SLA Auto-calculation based on priority
-        ticket.setSlaDueAt(calculateSlaDueAt(LocalDateTime.now(), ticket.getPriority()));
+        // STEP 2: Persist ticket and calculate SLA
+
+        ticket.setSlaDueAt(
+                calculateSlaDueAt(
+                        LocalDateTime.now(),
+                        ticket.getPriority()
+                )
+        );
 
         ticket = ticketRepository.save(ticket);
-        log.info("[TicketService] Ticket created: {}", ticket.getId());
+
+        log.info("Ticket created: {}", ticket.getId());
+
         aiAssistanceService.indexTicket(ticket);
 
-        // Master Incident Escalation & Root Master Linking logic
+        // Duplicate and master incident processing
+
         Long rawMasterId = ticket.getDuplicateOfTicketId();
+
         if (rawMasterId == null) {
+
             rawMasterId = ticket.getPossibleDuplicateOfTicketId();
         }
+
         if (rawMasterId != null) {
+
             Long rootMasterId = resolveRootMasterId(rawMasterId);
-            if (Boolean.TRUE.equals(ticket.getIsDuplicate())) {
-                ticket.setDuplicateOfTicketId(rootMasterId);
-            }
-            ticketRepository.findById(rootMasterId).ifPresent(masterTicket -> {
-                masterTicket.setIsMasterIncident(true);
-                long duplicateCount = ticketRepository.countByDuplicateOfTicketId(rootMasterId);
-                masterTicket.setAffectedUsersCount((int) duplicateCount + 1);
 
-                boolean isEligibleForMaster = !Boolean.TRUE.equals(masterTicket.getNeedsHumanReview())
-                        && masterTicket.getPossibleDuplicateOfTicketId() == null
-                        && !Boolean.TRUE.equals(masterTicket.getIsDuplicate());
+            if (rootMasterId != null
+                    && !rootMasterId.equals(ticket.getId())) {
 
-                if (duplicateCount >= 3 && isEligibleForMaster) {
-                    Priority oldPriority = masterTicket.getPriority();
-                    Priority newPriority = bumpPriority(oldPriority);
-                    masterTicket.setPriority(newPriority);
+                if (Boolean.TRUE.equals(ticket.getIsDuplicate())) {
 
-                    LocalDateTime baseTime = masterTicket.getCreatedAt() != null ? masterTicket.getCreatedAt()
-                            : LocalDateTime.now();
-                    masterTicket.setSlaDueAt(calculateSlaDueAt(baseTime, newPriority));
-
-                    logHistory(masterTicket,
-                            "Escalated to Master Incident (" + duplicateCount
-                                     + " duplicates reported). Priority bumped from " + oldPriority + " to "
-                                     + newPriority + ". SLA recalculated.",
-                            currentUser);
+                    ticket.setDuplicateOfTicketId(rootMasterId);
                 }
-                ticketRepository.save(masterTicket);
-            });
+
+                ticketRepository.findById(rootMasterId)
+                        .ifPresent(masterTicket ->
+                                refreshMasterIncident(
+                                        masterTicket,
+                                        currentUser
+                                ));
+            }
         }
 
         String historyMessage;
+
         if (Boolean.TRUE.equals(ticket.getIsDuplicate())) {
-            historyMessage = "Ticket Created (AI Auto-linked as Duplicate of Ticket #" + ticket.getDuplicateOfTicketId()
-                    + ")";
+
+            historyMessage =
+                    "Ticket Created (AI Auto-linked as Duplicate of Ticket #"
+                            + ticket.getDuplicateOfTicketId() + ")";
+
         } else if (ticket.getPossibleDuplicateOfTicketId() != null) {
-            historyMessage = "Ticket Created (Flagged for Human Review: Possible Duplicate of Ticket #"
-                    + ticket.getPossibleDuplicateOfTicketId() + ")";
+
+            historyMessage =
+                    "Ticket Created (Flagged for Human Review: "
+                            + "Possible Duplicate of Ticket #"
+                            + ticket.getPossibleDuplicateOfTicketId()
+                            + ")";
+
         } else if (Boolean.TRUE.equals(ticket.getNeedsHumanReview())) {
-            historyMessage = "Ticket Created (Flagged for Human Review)";
+
+            historyMessage =
+                    "Ticket Created (Flagged for Human Review)";
+
         } else {
-            historyMessage = "Ticket Created (Analyzed by Agent 2)";
+
+            historyMessage =
+                    "Ticket Created (Analyzed by Agent 2)";
         }
 
         logHistory(ticket, historyMessage, currentUser);
 
-        // ── STEP 3: ResolutionContext Preparation for downstream Resolution Agent ──
-        boolean kbSolutionFound = ticket.getKnowledgeDocId() != null
-                || (ticket.getKnowledgeSimilarity() != null && ticket.getKnowledgeSimilarity() >= 0.80)
-                || (ticket.getKnowledgeSolution() != null && !ticket.getKnowledgeSolution().isEmpty());
-        boolean kbSolutionFailed = Boolean.TRUE.equals(ticket.getForceCreate())
-                && (kbSolutionFound || ticket.getKnowledgeSolution() != null);
-        boolean kbSolutionRelevant = kbSolutionFound && !kbSolutionFailed;
+        // STEP 3: Resolution Agent recommendation
 
-        com.ticketmanagement.dto.ResolutionContext context = com.ticketmanagement.dto.ResolutionContext.builder()
-                .ticketId(ticket.getId())
-                .issue(ticket.getDescription())
-                .category(ticket.getCategory() != null ? formatEnumString(ticket.getCategory().name()) : null)
-                .priority(ticket.getPriority() != null ? formatEnumString(ticket.getPriority().name()) : null)
-                .knowledgeSolutionFound(kbSolutionFound)
-                .knowledgeSolutionRelevant(kbSolutionRelevant)
-                .similarityScore(ticket.getKnowledgeSimilarity())
-                .previousResolution(ticket.getKnowledgeSolution())
-                .previousResolutionFailed(kbSolutionFailed)
-                .build();
-
-        log.info("[ResolutionContext] Preparing ResolutionContext for ticket: {}", ticket.getId());
-        log.info("[ResolutionContext] Knowledge solution found: {}", context.isKnowledgeSolutionFound());
-        log.info("[ResolutionContext] Knowledge solution relevant: {}", context.isKnowledgeSolutionRelevant());
-        log.info("[ResolutionContext] Similarity score: {}", context.getSimilarityScore());
-        log.info("[ResolutionContext] ResolutionContext prepared successfully.");
+        ResolutionContext context = buildResolutionContext(ticket);
 
         ticket.setResolutionContext(context);
 
-        com.ticketmanagement.dto.ResolutionResultDto resolutionResult = aiAssistanceService.resolveTicket(context);
+        ResolutionResultDto resolutionResult =
+                aiAssistanceService.resolveTicket(context);
+
         ticket.setResolutionResult(resolutionResult);
 
-        // ── STEP 4: Routing Agent Orchestration ──
-        if (resolutionResult != null && Boolean.TRUE.equals(resolutionResult.getAutomationAllowed())
-                && "RESOLVED_AUTOMATICALLY".equals(resolutionResult.getDecision())) {
-            ticket.setStatus(Status.RESOLVED);
-            ticketRepository.save(ticket);
-            logHistory(ticket, "Automatically Resolved by Agent 4", currentUser);
-        } else {
-            processRoutingForTicket(ticket);
+        if (resolutionResult != null
+                && Boolean.TRUE.equals(
+                        resolutionResult.getAutomationAllowed())
+                && "AUTOMATE".equals(
+                        resolutionResult.getDecision())) {
+
+            logHistory(
+                    ticket,
+                    "AI proposed an automation candidate. "
+                            + "Authorized execution and outcome verification "
+                            + "are required.",
+                    currentUser
+            );
         }
 
-        return dtoMapper.toTicketDto(ticket);
-    }
-
-    @Override
-    @Transactional
-    public TicketDto runRouting(Long ticketId) {
-        Ticket ticket = ticketRepository.findById(ticketId)
-                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
+        // STEP 4: Routing Agent
+        // AI recommendations never directly resolve tickets.
 
         processRoutingForTicket(ticket);
+
         return dtoMapper.toTicketDto(ticket);
     }
 
-    private void processRoutingForTicket(Ticket ticket) {
-        if (ticket == null || ticket.getId() == null) return;
+    // =====================================================
+    // RESOLUTION AGENT
+    // =====================================================
 
-        // CASE 4: Ticket already assigned -> do not overwrite assignedTo
-        if (ticket.getAssignedTo() != null) {
-            log.info("[TicketService] Ticket #{} is already assigned to {}. Skipping routing reassignment.",
-                    ticket.getId(), ticket.getAssignedTo().getName());
-            com.ticketmanagement.dto.RoutingResultDto existingRouting = com.ticketmanagement.dto.RoutingResultDto.builder()
-                    .ticketId(ticket.getId())
-                    .assignedTeam(ticket.getAssignedTo().getDepartment() != null ? ticket.getAssignedTo().getDepartment().getDepartmentName() : "General IT Support")
-                    .assignedEngineer(java.util.Map.of("engineerId", ticket.getAssignedTo().getId(), "name", ticket.getAssignedTo().getName()))
-                    .routingDecision("ALREADY_ASSIGNED")
-                    .assignmentStatus("UNCHANGED")
-                    .requiresEscalation(false)
-                    .reason("Ticket is already assigned to an engineer.")
-                    .build();
-            ticket.setRoutingResult(existingRouting);
-            return;
-        }
+    private ResolutionContext buildResolutionContext(Ticket ticket) {
 
-        com.ticketmanagement.dto.RoutingContextRequest routingRequest = com.ticketmanagement.dto.RoutingContextRequest.builder()
-                .ticketId(ticket.getId())
-                .title(ticket.getTitle())
-                .description(ticket.getDescription())
-                .category(ticket.getCategory() != null ? ticket.getCategory().name() : "OTHER")
-                .priority(ticket.getPriority() != null ? ticket.getPriority().name() : "MEDIUM")
-                .executeAssignment(true)
-                .build();
+        boolean kbFound =
+                ticket.getKnowledgeDocId() != null
+                        || (ticket.getKnowledgeSimilarity() != null
+                        && ticket.getKnowledgeSimilarity() >= 0.80)
+                        || (ticket.getKnowledgeSolution() != null
+                        && !ticket.getKnowledgeSolution().isEmpty());
 
-        com.ticketmanagement.dto.RoutingResultDto routingResult = aiAssistanceService.routeTicket(routingRequest);
-        ticket.setRoutingResult(routingResult);
+        boolean kbFailed =
+                Boolean.TRUE.equals(ticket.getForceCreate())
+                        && (kbFound
+                        || ticket.getKnowledgeSolution() != null);
 
-        if (routingResult != null) {
-            if ("ASSIGNED".equals(routingResult.getAssignmentStatus()) && (routingResult.getAssignedEngineer() != null || routingResult.getSelectedEngineer() != null)) {
-                java.util.Map<String, Object> engMap = routingResult.getAssignedEngineer() != null ? routingResult.getAssignedEngineer() : routingResult.getSelectedEngineer();
-                Object engIdObj = engMap.get("engineerId");
-                String engName = engMap.get("name") != null ? engMap.get("name").toString() : "Support Engineer";
-                Long engId = engIdObj != null ? ((Number) engIdObj).longValue() : 2L;
-
-                User engineer = userRepository.findById(engId)
-                        .or(() -> userRepository.findAll().stream().filter(u -> u.getRole() == Role.SUPPORT).findFirst())
-                        .orElseThrow(() -> new ResourceNotFoundException("No support engineer available in database"));
-
-                ticket.setAssignedTo(engineer);
-                ticket.setStatus(Status.ASSIGNED);
-                ticketRepository.save(ticket);
-                logHistory(ticket, "Auto-routed & Assigned to " + engineer.getName() + " (" + routingResult.getAssignedTeam() + ")", getAuthenticatedUser());
-            }
-
-            com.ticketmanagement.dto.RoutingConfirmationDto notification = aiAssistanceService.notifyRouting(routingResult);
-            ticket.setRoutingNotification(notification);
-        }
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public com.ticketmanagement.dto.ResolutionResultDto resolveTicket(Long ticketId) {
-        Ticket ticket = ticketRepository.findById(ticketId)
-                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
-
-        boolean kbFound = ticket.getKnowledgeDocId() != null
-                || (ticket.getKnowledgeSimilarity() != null && ticket.getKnowledgeSimilarity() >= 0.80)
-                || (ticket.getKnowledgeSolution() != null && !ticket.getKnowledgeSolution().isEmpty());
-        boolean kbFailed = Boolean.TRUE.equals(ticket.getForceCreate())
-                && (kbFound || ticket.getKnowledgeSolution() != null);
         boolean kbRelevant = kbFound && !kbFailed;
 
-        com.ticketmanagement.dto.ResolutionContext context = com.ticketmanagement.dto.ResolutionContext.builder()
+        return ResolutionContext.builder()
                 .ticketId(ticket.getId())
                 .issue(ticket.getDescription())
-                .category(ticket.getCategory() != null ? formatEnumString(ticket.getCategory().name()) : null)
-                .priority(ticket.getPriority() != null ? formatEnumString(ticket.getPriority().name()) : null)
+                .category(ticket.getCategory() != null
+                        ? formatEnumString(ticket.getCategory().name())
+                        : null)
+                .priority(ticket.getPriority() != null
+                        ? formatEnumString(ticket.getPriority().name())
+                        : null)
                 .knowledgeSolutionFound(kbFound)
                 .knowledgeSolutionRelevant(kbRelevant)
                 .similarityScore(ticket.getKnowledgeSimilarity())
                 .previousResolution(ticket.getKnowledgeSolution())
                 .previousResolutionFailed(kbFailed)
                 .build();
-
-        return aiAssistanceService.resolveTicket(context);
-    }
-
-    private String formatEnumString(String str) {
-        if (str == null || str.isEmpty()) return str;
-        return str.substring(0, 1).toUpperCase() + str.substring(1).toLowerCase();
-    }
-
-    private Priority bumpPriority(Priority priority) {
-        if (priority == null)
-            return Priority.MEDIUM;
-        switch (priority) {
-            case LOW:
-                return Priority.MEDIUM;
-            case MEDIUM:
-                return Priority.HIGH;
-            case HIGH:
-                return Priority.CRITICAL;
-            case CRITICAL:
-                return Priority.CRITICAL;
-            default:
-                return Priority.HIGH;
-        }
-    }
-
-    private LocalDateTime calculateSlaDueAt(LocalDateTime baseTime, Priority priority) {
-        if (baseTime == null)
-            baseTime = LocalDateTime.now();
-        if (priority == null)
-            priority = Priority.MEDIUM;
-        switch (priority) {
-            case CRITICAL:
-                return baseTime.plusHours(2);
-            case HIGH:
-                return baseTime.plusHours(8);
-            case MEDIUM:
-                return baseTime.plusHours(24);
-            case LOW:
-                return baseTime.plusHours(72);
-            default:
-                return baseTime.plusHours(24);
-        }
-    }
-
-    private Long resolveRootMasterId(Long targetId) {
-        if (targetId == null) return null;
-        Ticket target = ticketRepository.findById(targetId).orElse(null);
-        if (target == null) return targetId;
-        if (target.getDuplicateOfTicketId() != null && !target.getDuplicateOfTicketId().equals(targetId)) {
-            return resolveRootMasterId(target.getDuplicateOfTicketId());
-        }
-        return target.getId();
-    }
-
-    private TicketDto enrichTicketDto(Ticket ticket) {
-        TicketDto dto = dtoMapper.toTicketDto(ticket);
-        if (dto == null) return null;
-
-        // Dynamic Affected Count & Linked Tickets for Master Ticket
-        java.util.List<Ticket> childTickets = ticketRepository.findByDuplicateOfTicketId(ticket.getId());
-        if (!childTickets.isEmpty()) {
-            dto.setIsMasterIncident(true);
-            dto.setAffectedUsersCount(childTickets.size() + 1);
-            dto.setLinkedTickets(childTickets.stream().map(dtoMapper::toTicketDto).toList());
-        } else if (Boolean.TRUE.equals(ticket.getIsMasterIncident())) {
-            dto.setAffectedUsersCount(1);
-        } else {
-            dto.setAffectedUsersCount(1);
-        }
-
-        // Master Ticket Title for Linked Duplicate
-        Long masterId = ticket.getDuplicateOfTicketId() != null ? ticket.getDuplicateOfTicketId() : ticket.getPossibleDuplicateOfTicketId();
-        if (masterId != null) {
-            ticketRepository.findById(masterId).ifPresent(master -> {
-                dto.setMasterTicketTitle(master.getTitle());
-            });
-        }
-
-        return dto;
     }
 
     @Override
-    public Page<TicketDto> getAllTickets(Pageable pageable) {
-        return ticketRepository.findAll(pageable).map(this::enrichTicketDto);
-    }
-
-    @Override
-    public Page<TicketDto> getMyTickets(Pageable pageable) {
-        User currentUser = getAuthenticatedUser();
-        return ticketRepository.findByCreatedBy(currentUser, pageable).map(this::enrichTicketDto);
-    }
-
-    @Override
-    public TicketDto getTicketById(Long id) {
-        Ticket ticket = ticketRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
+    @Transactional(readOnly = true)
+    public ResolutionResultDto resolveTicket(Long ticketId) {
 
         User currentUser = getAuthenticatedUser();
-        if (currentUser.getRole().name().equals("EMPLOYEE")
-                && !ticket.getCreatedBy().getId().equals(currentUser.getId())) {
-            throw new AccessDeniedException("You can only view your own tickets");
+
+        Ticket ticket = findTicket(ticketId);
+
+        requireTicketAccess(ticket, currentUser);
+
+        return aiAssistanceService.resolveTicket(
+                buildResolutionContext(ticket)
+        );
+    }
+
+    // =====================================================
+    // ROUTING AGENT
+    // =====================================================
+
+    @Override
+    @Transactional
+    public TicketDto runRouting(Long ticketId) {
+
+        User currentUser = getAuthenticatedUser();
+
+        Ticket ticket = findTicketForUpdate(ticketId);
+
+        requireTicketAccess(ticket, currentUser);
+
+        requireActiveTicket(ticket);
+
+        requireNoActiveExecution(ticket);
+
+        processRoutingForTicket(ticket);
+
+        return dtoMapper.toTicketDto(ticket);
+    }
+
+    private void processRoutingForTicket(Ticket ticket) {
+
+        if (ticket == null || ticket.getId() == null
+                || isFinished(ticket)) {
+
+            return;
+        }
+
+        // Preserve valid existing engineer assignments.
+
+        if (ticket.getAssignedTo() != null) {
+
+            User assignedEngineer = userRepository
+                    .findById(ticket.getAssignedTo().getId())
+                    .orElse(null);
+
+            if (assignedEngineer != null
+                    && assignedEngineer.getRole() == Role.SUPPORT
+                    && assignedEngineer.isActive()) {
+
+                RoutingResultDto existingRouting =
+                        RoutingResultDto.builder()
+                                .ticketId(ticket.getId())
+                                .assignedTeam(
+                                        assignedEngineer.getDepartment() != null
+                                                ? assignedEngineer.getDepartment()
+                                                .getDepartmentName()
+                                                : "General IT Support")
+                                .assignedEngineer(
+                                        Map.of(
+                                                "engineerId",
+                                                assignedEngineer.getId(),
+                                                "name",
+                                                assignedEngineer.getName()))
+                                .routingDecision("ALREADY_ASSIGNED")
+                                .assignmentStatus("UNCHANGED")
+                                .requiresEscalation(false)
+                                .reason("Ticket is already assigned to an engineer.")
+                                .build();
+
+                ticket.setRoutingResult(existingRouting);
+
+                return;
+            }
+
+            // Remove an invalid existing assignment.
+
+            ticket.setAssignedTo(null);
+            ticket.setStatus(Status.OPEN);
+
+            ticketRepository.save(ticket);
+
+            logHistory(
+                    ticket,
+                    "Invalid engineer assignment removed",
+                    getAuthenticatedUser()
+            );
+        }
+
+        RoutingContextRequest routingRequest =
+                RoutingContextRequest.builder()
+                        .ticketId(ticket.getId())
+                        .title(ticket.getTitle())
+                        .description(ticket.getDescription())
+                        .category(ticket.getCategory() != null
+                                ? ticket.getCategory().name()
+                                : "OTHER")
+                        .priority(ticket.getPriority() != null
+                                ? ticket.getPriority().name()
+                                : "MEDIUM")
+
+                        // Java validates and persists the assignment.
+                        .executeAssignment(false)
+                        .build();
+
+        RoutingResultDto routingResult =
+                aiAssistanceService.routeTicket(routingRequest);
+
+        ticket.setRoutingResult(routingResult);
+
+        if (routingResult == null) {
+            return;
+        }
+
+        Map<String, Object> engineerMap =
+                routingResult.getAssignedEngineer() != null
+                        ? routingResult.getAssignedEngineer()
+                        : routingResult.getSelectedEngineer();
+
+        if (engineerMap == null) {
+            return;
+        }
+
+        Long engineerId = parseEngineerId(
+                engineerMap.get("engineerId")
+        );
+
+        User engineer = engineerId != null
+                ? userRepository.findById(engineerId).orElse(null)
+                : null;
+
+        // Never assign a hardcoded or invalid engineer.
+
+        if (engineer == null
+                || engineer.getRole() != Role.SUPPORT
+                || !engineer.isActive()) {
+
+            log.warn(
+                    "Routing returned an invalid engineer for ticket #{}",
+                    ticket.getId()
+            );
+
+            ticket.setRoutingResult(
+                    RoutingResultDto.builder()
+                            .ticketId(ticket.getId())
+                            .routingDecision("ESCALATE")
+                            .assignmentStatus("UNASSIGNED")
+                            .requiresEscalation(true)
+                            .reason("No valid support engineer was selected.")
+                            .build()
+            );
+
+            return;
+        }
+
+        if (Boolean.TRUE.equals(routingResult.getRequiresEscalation())) {
+
+            return;
+        }
+
+        ticket.setAssignedTo(engineer);
+        ticket.setStatus(Status.ASSIGNED);
+
+        ticketRepository.save(ticket);
+
+        RoutingResultDto confirmedRouting =
+                RoutingResultDto.builder()
+                        .ticketId(ticket.getId())
+                        .assignedTeam(
+                                engineer.getDepartment() != null
+                                        ? engineer.getDepartment()
+                                        .getDepartmentName()
+                                        : "General IT Support")
+                        .assignedEngineer(
+                                Map.of(
+                                        "engineerId", engineer.getId(),
+                                        "name", engineer.getName()))
+                        .routingDecision("ASSIGNED")
+                        .assignmentStatus("ASSIGNED")
+                        .requiresEscalation(false)
+                        .reason("Engineer assignment validated by backend.")
+                        .build();
+
+        ticket.setRoutingResult(confirmedRouting);
+
+        logHistory(
+                ticket,
+                "Auto-routed & Assigned to " + engineer.getName(),
+                getAuthenticatedUser()
+        );
+
+        try {
+
+            RoutingConfirmationDto notification =
+                    aiAssistanceService.notifyRouting(confirmedRouting);
+
+            ticket.setRoutingNotification(notification);
+
+        } catch (Exception ex) {
+
+            log.warn(
+                    "Routing notification failed for ticket #{}",
+                    ticket.getId()
+            );
+        }
+    }
+
+    private Long parseEngineerId(Object value) {
+
+        if (value == null) {
+            return null;
         }
 
         try {
-            com.ticketmanagement.dto.ResolutionResultDto resolutionResult = resolveTicket(id);
-            ticket.setResolutionResult(resolutionResult);
-        } catch (Exception e) {
-            log.warn("[TicketService] Could not resolve ticket #{}: {}", id, e.getMessage());
+
+            Long id = Long.valueOf(value.toString());
+
+            return id > 0 ? id : null;
+
+        } catch (NumberFormatException ex) {
+
+            return null;
+        }
+    }
+
+    // =====================================================
+    // TICKET RETRIEVAL
+    // =====================================================
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<TicketDto> getAllTickets(Pageable pageable) {
+
+        requireSupport(getAuthenticatedUser());
+
+        return ticketRepository.findAll(pageable)
+                .map(this::enrichTicketDto);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<TicketDto> getMyTickets(Pageable pageable) {
+
+        User currentUser = getAuthenticatedUser();
+
+        return ticketRepository.findByCreatedBy(
+                currentUser,
+                pageable
+        ).map(this::enrichTicketDto);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public TicketDto getTicketById(Long id) {
+
+        User currentUser = getAuthenticatedUser();
+
+        Ticket ticket = findTicket(id);
+
+        requireTicketAccess(ticket, currentUser);
+
+        // Recommendation only. No execution or status mutation.
+
+        if (!isFinished(ticket)) {
+
+            try {
+
+                ResolutionResultDto resolutionResult =
+                        aiAssistanceService.resolveTicket(
+                                buildResolutionContext(ticket)
+                        );
+
+                ticket.setResolutionResult(resolutionResult);
+
+            } catch (Exception ex) {
+
+                log.warn(
+                        "Could not generate recommendation for ticket #{}",
+                        id
+                );
+            }
         }
 
         return enrichTicketDto(ticket);
     }
 
-    @Override
-    @Transactional
-    public TicketDto linkToMasterTicket(Long id, Long masterTicketId) {
-        Ticket ticket = ticketRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
+    private TicketDto enrichTicketDto(Ticket ticket) {
 
-        Long rootMasterId = resolveRootMasterId(masterTicketId);
-        Ticket masterTicket = ticketRepository.findById(rootMasterId)
-                .orElseThrow(() -> new ResourceNotFoundException("Master Ticket not found"));
+        TicketDto dto = dtoMapper.toTicketDto(ticket);
+
+        if (dto == null) {
+            return null;
+        }
 
         User currentUser = getAuthenticatedUser();
 
-        // Mark target as Master Incident
-        masterTicket.setIsMasterIncident(true);
+        List<Ticket> childTickets =
+                ticketRepository.findByDuplicateOfTicketId(
+                        ticket.getId()
+                );
 
-        // Mark ticket as confirmed duplicate of master
+        if (!childTickets.isEmpty()) {
+
+            dto.setIsMasterIncident(true);
+            dto.setAffectedUsersCount(childTickets.size() + 1);
+
+            // Employees must not receive other employees'
+            // complete ticket details through linked tickets.
+
+            dto.setLinkedTickets(
+                    childTickets.stream()
+                            .filter(child ->
+                                    currentUser.getRole() == Role.SUPPORT
+                                            || child.getCreatedBy().getId()
+                                            .equals(currentUser.getId()))
+                            .map(dtoMapper::toTicketDto)
+                            .toList()
+            );
+
+        } else {
+
+            dto.setAffectedUsersCount(1);
+        }
+
+        Long masterId = ticket.getDuplicateOfTicketId() != null
+                ? ticket.getDuplicateOfTicketId()
+                : ticket.getPossibleDuplicateOfTicketId();
+
+        if (masterId != null) {
+
+            ticketRepository.findById(masterId)
+                    .filter(master ->
+                            currentUser.getRole() == Role.SUPPORT
+                                    || master.getCreatedBy().getId()
+                                    .equals(currentUser.getId()))
+                    .ifPresent(master ->
+                            dto.setMasterTicketTitle(master.getTitle()));
+        }
+
+        return dto;
+    }
+
+    // =====================================================
+    // MANUAL TICKET ASSIGNMENT
+    // =====================================================
+
+    @Override
+    @Transactional
+    public TicketDto assignTicket(Long id, Long assignedToId) {
+
+        User currentUser = getAuthenticatedUser();
+
+        requireSupport(currentUser);
+
+        Ticket ticket = findTicketForUpdate(id);
+
+        requireActiveTicket(ticket);
+
+        requireNoActiveExecution(ticket);
+
+        User assignedTo = userRepository.findById(assignedToId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Support engineer not found"
+                        ));
+
+        if (assignedTo.getRole() != Role.SUPPORT
+                || !assignedTo.isActive()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Tickets can only be assigned to support engineers"
+            );
+        }
+
+        ticket.setAssignedTo(assignedTo);
+        ticket.setStatus(Status.ASSIGNED);
+
+        ticket = ticketRepository.save(ticket);
+
+        logHistory(
+                ticket,
+                "Assigned to " + assignedTo.getName(),
+                currentUser
+        );
+
+        return dtoMapper.toTicketDto(ticket);
+    }
+
+    // =====================================================
+    // TICKET STATUS MANAGEMENT
+    // =====================================================
+
+    @Override
+    @Transactional
+    public TicketDto updateTicketStatus(Long id, Status status) {
+
+        User currentUser = getAuthenticatedUser();
+
+        requireSupport(currentUser);
+
+        Ticket ticket = findTicketForUpdate(id);
+
+        requireAssignedEngineer(ticket, currentUser);
+
+        requireNoActiveExecution(ticket);
+
+        if (status == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Ticket status is required"
+            );
+        }
+
+        Status currentStatus = ticket.getStatus();
+
+        if (currentStatus == status) {
+
+            return dtoMapper.toTicketDto(ticket);
+        }
+
+        // Resolution must happen through manual resolution
+        // notes or verified endpoint remediation.
+
+        if (status == Status.RESOLVED) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Use manual resolution notes or outcome verification "
+                            + "to resolve this ticket"
+            );
+        }
+
+        boolean allowedTransition = switch (currentStatus) {
+
+            case OPEN ->
+                    status == Status.ASSIGNED
+                            || status == Status.IN_PROGRESS;
+
+            case ASSIGNED ->
+                    status == Status.IN_PROGRESS;
+
+            case IN_PROGRESS ->
+                    status == Status.ASSIGNED;
+
+            case RESOLVED ->
+                    status == Status.CLOSED;
+
+            case CLOSED -> false;
+        };
+
+        if (!allowedTransition) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Invalid ticket status transition: "
+                            + currentStatus + " -> " + status
+            );
+        }
+
+        ticket.setStatus(status);
+
+        ticket = ticketRepository.save(ticket);
+
+        logHistory(
+                ticket,
+                "Status updated from "
+                        + currentStatus + " to " + status,
+                currentUser
+        );
+
+        return dtoMapper.toTicketDto(ticket);
+    }
+
+    // =====================================================
+    // MANUAL HUMAN RESOLUTION
+    // =====================================================
+
+    @Override
+    @Transactional
+    public TicketDto addResolutionNotes(Long id, String notes) {
+
+        User currentUser = getAuthenticatedUser();
+
+        requireSupport(currentUser);
+
+        Ticket ticket = findTicketForUpdate(id);
+
+        requireAssignedEngineer(ticket, currentUser);
+
+        requireActiveTicket(ticket);
+
+        requireNoActiveExecution(ticket);
+
+        String cleanNotes = parseResolutionNotes(notes);
+
+        if (cleanNotes.isBlank()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Resolution notes are required"
+            );
+        }
+
+        if (cleanNotes.length() > 10000) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Resolution notes are too long"
+            );
+        }
+
+        ticket.setResolutionNotes(cleanNotes);
+        ticket.setStatus(Status.RESOLVED);
+
+        ticket = ticketRepository.save(ticket);
+
+        logHistory(
+                ticket,
+                "Manually resolved by assigned support engineer",
+                currentUser
+        );
+
+        // Preserve existing indexing behaviour.
+        // This is manual resolution, not verified AI execution.
+
+        try {
+
+            aiAssistanceService.indexTicket(ticket);
+
+        } catch (Exception ex) {
+
+            log.warn(
+                    "Failed to index resolved ticket #{}",
+                    id
+            );
+        }
+
+        resolveLinkedDuplicates(
+                ticket,
+                cleanNotes,
+                currentUser
+        );
+
+        return enrichTicketDto(ticket);
+    }
+
+    private String parseResolutionNotes(String notes) {
+
+        if (notes == null) {
+            return "";
+        }
+
+        String cleanNotes = notes.trim();
+
+        try {
+
+            ObjectMapper mapper = new ObjectMapper();
+
+            if (cleanNotes.startsWith("{")
+                    || cleanNotes.startsWith("\"")) {
+
+                JsonNode node = mapper.readTree(cleanNotes);
+
+                if (node.isTextual()) {
+
+                    return node.asText().trim();
+                }
+
+                if (node.isObject()
+                        && node.has("notes")
+                        && node.get("notes").isTextual()) {
+
+                    return node.get("notes").asText().trim();
+                }
+
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Invalid resolution notes"
+                );
+            }
+
+        } catch (ResponseStatusException ex) {
+
+            throw ex;
+
+        } catch (Exception ex) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid resolution notes format"
+            );
+        }
+
+        return cleanNotes;
+    }
+
+    // =====================================================
+    // MASTER INCIDENT AND DUPLICATE MANAGEMENT
+    // =====================================================
+
+    private Long resolveRootMasterId(Long targetId) {
+
+        if (targetId == null) {
+            return null;
+        }
+
+        Set<Long> visited = new HashSet<>();
+
+        Long currentId = targetId;
+
+        while (currentId != null) {
+
+            if (!visited.add(currentId)) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Circular duplicate relationship detected"
+                );
+            }
+
+            Ticket target = ticketRepository
+                    .findById(currentId)
+                    .orElse(null);
+
+            if (target == null) {
+
+                return null;
+            }
+
+            Long nextId = target.getDuplicateOfTicketId();
+
+            if (nextId == null) {
+
+                return currentId;
+            }
+
+            currentId = nextId;
+        }
+
+        return null;
+    }
+
+    private void refreshMasterIncident(Ticket master, User actor) {
+
+        long duplicateCount =
+                ticketRepository.countByDuplicateOfTicketId(
+                        master.getId()
+                );
+
+        master.setAffectedUsersCount((int) duplicateCount + 1);
+
+        boolean eligible =
+                !Boolean.TRUE.equals(master.getNeedsHumanReview())
+                        && master.getPossibleDuplicateOfTicketId() == null
+                        && !Boolean.TRUE.equals(master.getIsDuplicate());
+
+        boolean wasMaster =
+                Boolean.TRUE.equals(master.getIsMasterIncident());
+
+        master.setIsMasterIncident(
+                duplicateCount > 0 && eligible
+        );
+
+        if (duplicateCount >= 3
+                && eligible
+                && !wasMaster
+                && !isFinished(master)) {
+
+            Priority oldPriority = master.getPriority();
+
+            Priority newPriority = bumpPriority(oldPriority);
+
+            master.setPriority(newPriority);
+
+            LocalDateTime baseTime = master.getCreatedAt() != null
+                    ? master.getCreatedAt()
+                    : LocalDateTime.now();
+
+            master.setSlaDueAt(
+                    calculateSlaDueAt(baseTime, newPriority)
+            );
+
+            logHistory(
+                    master,
+                    "Escalated to Master Incident ("
+                            + duplicateCount
+                            + " duplicates). Priority changed from "
+                            + oldPriority + " to " + newPriority,
+                    actor
+            );
+        }
+
+        ticketRepository.save(master);
+    }
+
+    @Override
+    @Transactional
+    public TicketDto linkToMasterTicket(Long id, Long masterTicketId) {
+
+        User currentUser = getAuthenticatedUser();
+
+        requireSupport(currentUser);
+
+        Ticket ticket = findTicketForUpdate(id);
+
+        requireActiveTicket(ticket);
+
+        requireNoActiveExecution(ticket);
+
+        Long rootMasterId = resolveRootMasterId(masterTicketId);
+
+        if (rootMasterId == null) {
+
+            throw new ResourceNotFoundException(
+                    "Master ticket not found"
+            );
+        }
+
+        if (rootMasterId.equals(ticket.getId())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "A ticket cannot be linked to itself"
+            );
+        }
+
+        if (ticketRepository.countByDuplicateOfTicketId(id) > 0) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "A master ticket with linked duplicates "
+                            + "cannot be linked as a duplicate"
+            );
+        }
+
+        Ticket masterTicket = findTicketForUpdate(rootMasterId);
+
+        requireActiveTicket(masterTicket);
+
+        if (masterTicket.getDuplicateOfTicketId() != null
+                || Boolean.TRUE.equals(masterTicket.getIsDuplicate())
+                || Boolean.TRUE.equals(masterTicket.getNeedsHumanReview())
+                || masterTicket.getPossibleDuplicateOfTicketId() != null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Selected master ticket is not eligible"
+            );
+        }
+
+        Long previousMasterId = ticket.getDuplicateOfTicketId();
+
         ticket.setIsDuplicate(true);
         ticket.setDuplicateOfTicketId(rootMasterId);
         ticket.setPossibleDuplicateOfTicketId(null);
         ticket.setNeedsHumanReview(false);
         ticket.setIsMasterIncident(false);
 
-        ticket = ticketRepository.save(ticket);
+        ticket = ticketRepository.saveAndFlush(ticket);
 
-        long duplicateCount = ticketRepository.countByDuplicateOfTicketId(rootMasterId);
-        masterTicket.setAffectedUsersCount((int) duplicateCount + 1);
-        ticketRepository.save(masterTicket);
+        refreshMasterIncident(masterTicket, currentUser);
 
-        logHistory(ticket, "Linked as duplicate to Master Ticket #" + rootMasterId, currentUser);
-        logHistory(masterTicket, "Ticket #" + ticket.getId() + " linked as duplicate.", currentUser);
+        if (previousMasterId != null
+                && !previousMasterId.equals(rootMasterId)
+                && !previousMasterId.equals(id)) {
+
+            ticketRepository.findById(previousMasterId)
+                    .ifPresent(previousMaster ->
+                            refreshMasterIncident(
+                                    previousMaster,
+                                    currentUser
+                            ));
+        }
+
+        logHistory(
+                ticket,
+                "Linked as duplicate to Master Ticket #"
+                        + rootMasterId,
+                currentUser
+        );
+
+        logHistory(
+                masterTicket,
+                "Ticket #" + id + " linked as duplicate",
+                currentUser
+        );
 
         return enrichTicketDto(ticket);
     }
 
     @Override
     @Transactional
-    public TicketDto assignTicket(Long id, Long assignedToId) {
-        Ticket ticket = ticketRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
-        User assignedTo = userRepository.findById(assignedToId)
-                .orElseThrow(() -> new ResourceNotFoundException("Support engineer not found"));
+    public TicketDto resolveDuplicateReview(
+            Long id,
+            Boolean confirmed) {
 
-        ticket.setAssignedTo(assignedTo);
-        ticket.setStatus(Status.ASSIGNED);
+        User currentUser = getAuthenticatedUser();
 
-        ticket = ticketRepository.save(ticket);
-        logHistory(ticket, "Assigned to " + assignedTo.getName(), getAuthenticatedUser());
+        requireSupport(currentUser);
 
-        return dtoMapper.toTicketDto(ticket);
-    }
+        Ticket ticket = findTicketForUpdate(id);
 
-    @Override
-    @Transactional
-    public TicketDto updateTicketStatus(Long id, Status status) {
-        Ticket ticket = ticketRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
+        requireActiveTicket(ticket);
 
-        ticket.setStatus(status);
-        ticket = ticketRepository.save(ticket);
-        logHistory(ticket, "Status updated to " + status.name(), getAuthenticatedUser());
+        requireNoActiveExecution(ticket);
 
-        if (status == Status.RESOLVED) {
-            resolveLinkedDuplicates(ticket,
-                    ticket.getResolutionNotes() != null ? ticket.getResolutionNotes() : "Resolved",
-                    getAuthenticatedUser());
+        if (confirmed == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Duplicate review decision is required"
+            );
         }
 
-        return dtoMapper.toTicketDto(ticket);
-    }
+        if (Boolean.TRUE.equals(confirmed)) {
 
-    @Override
-    @Transactional
-    public TicketDto addResolutionNotes(Long id, String notes) {
-        Ticket ticket = ticketRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
+            Long rawMasterId = ticket.getPossibleDuplicateOfTicketId();
 
-        String cleanNotes = notes != null ? notes.replaceAll("^\"|\"$", "").trim() : "";
-        if (cleanNotes.startsWith("{") && cleanNotes.contains("\"notes\"")) {
-            try {
-                com.fasterxml.jackson.databind.JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().readTree(cleanNotes);
-                if (node.has("notes")) {
-                    cleanNotes = node.get("notes").asText();
-                }
-            } catch (Exception e) {
-                log.warn("Could not parse JSON notes string: {}", e.getMessage());
+            if (rawMasterId == null) {
+
+                rawMasterId = ticket.getDuplicateOfTicketId();
             }
+
+            if (rawMasterId == null) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "No duplicate candidate exists"
+                );
+            }
+
+            return linkToMasterTicket(id, rawMasterId);
         }
 
-        ticket.setResolutionNotes(cleanNotes);
-        ticket.setStatus(Status.RESOLVED);
-        ticket = ticketRepository.save(ticket);
-        logHistory(ticket, "Resolution notes added and marked as RESOLVED", getAuthenticatedUser());
+        Long previousMasterId = ticket.getDuplicateOfTicketId();
 
-        // Index in Knowledge Base / ChromaDB for future AI retrieval
-        try {
-            aiAssistanceService.indexTicket(ticket);
-        } catch (Exception e) {
-            log.warn("Failed to index resolved ticket #{} in Knowledge Base: {}", id, e.getMessage());
+        ticket.setIsDuplicate(false);
+        ticket.setDuplicateOfTicketId(null);
+        ticket.setPossibleDuplicateOfTicketId(null);
+        ticket.setNeedsHumanReview(false);
+
+        ticket = ticketRepository.saveAndFlush(ticket);
+
+        logHistory(
+                ticket,
+                "Duplicate review rejected. "
+                        + "Confirmed as independent incident.",
+                currentUser
+        );
+
+        refreshMasterIncident(ticket, currentUser);
+
+        if (previousMasterId != null
+                && !previousMasterId.equals(id)) {
+
+            ticketRepository.findById(previousMasterId)
+                    .ifPresent(previousMaster ->
+                            refreshMasterIncident(
+                                    previousMaster,
+                                    currentUser
+                            ));
         }
-
-        resolveLinkedDuplicates(ticket, cleanNotes, getAuthenticatedUser());
 
         return enrichTicketDto(ticket);
     }
 
-    private void resolveLinkedDuplicates(Ticket masterTicket, String notes, User actor) {
-        java.util.List<Ticket> duplicates = ticketRepository.findByDuplicateOfTicketId(masterTicket.getId());
-        for (Ticket dup : duplicates) {
-            if (dup.getStatus() != Status.RESOLVED && dup.getStatus() != Status.CLOSED) {
-                dup.setStatus(Status.RESOLVED);
-                dup.setResolutionNotes("Resolved via Master Incident #" + masterTicket.getId() + ": " + notes);
-                ticketRepository.save(dup);
-                logHistory(dup, "Notification: Resolved via Master Incident #" + masterTicket.getId() + ". Resolution: "
-                        + notes, actor);
-                System.out.println("[NOTIFICATION SENT] Employee (" + dup.getCreatedBy().getEmail()
-                        + ") notified of resolution for ticket #" + dup.getId() + " via Master Ticket #"
-                        + masterTicket.getId());
+    private void resolveLinkedDuplicates(
+            Ticket masterTicket,
+            String notes,
+            User actor) {
+
+        List<Ticket> duplicates =
+                ticketRepository.findByDuplicateOfTicketId(
+                        masterTicket.getId()
+                );
+
+        for (Ticket duplicate : duplicates) {
+
+            Ticket lockedDuplicate =
+                    findTicketForUpdate(duplicate.getId());
+
+            if (isFinished(lockedDuplicate)) {
+                continue;
             }
+
+            if (!masterTicket.getId().equals(
+                    lockedDuplicate.getDuplicateOfTicketId())) {
+
+                continue;
+            }
+
+            // Tickets with individual endpoint execution
+            // history require separate outcome handling.
+
+            if (hasExecutionHistory(lockedDuplicate.getId())) {
+
+                logHistory(
+                        lockedDuplicate,
+                        "Master incident resolved. "
+                                + "Individual endpoint outcome "
+                                + "requires separate review.",
+                        actor
+                );
+
+                continue;
+            }
+
+            lockedDuplicate.setStatus(Status.RESOLVED);
+
+            lockedDuplicate.setResolutionNotes(
+                    "Resolved via Master Incident #"
+                            + masterTicket.getId()
+                            + ": " + notes
+            );
+
+            ticketRepository.save(lockedDuplicate);
+
+            logHistory(
+                    lockedDuplicate,
+                    "Resolved via Master Incident #"
+                            + masterTicket.getId(),
+                    actor
+            );
         }
     }
+
+    // =====================================================
+    // TICKET DELETION
+    // =====================================================
 
     @Override
     @Transactional
     public void deleteTicket(Long id) {
-        Ticket ticket = ticketRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
 
         User currentUser = getAuthenticatedUser();
-        // Allow deletion if the user is the creator OR if the user is SUPPORT/ADMIN
-        if (currentUser.getRole().name().equals("EMPLOYEE")
-                && !ticket.getCreatedBy().getId().equals(currentUser.getId())) {
-            throw new AccessDeniedException("You can only delete your own tickets");
+
+        Ticket ticket = findTicketForUpdate(id);
+
+        requireTicketAccess(ticket, currentUser);
+
+        if (hasExecutionHistory(id)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Ticket cannot be deleted because it contains "
+                            + "endpoint execution audit records"
+            );
         }
 
-        // Delete associated history first to avoid foreign key constraints
+        if (ticketRepository.countByDuplicateOfTicketId(id) > 0) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Master ticket cannot be deleted while "
+                            + "linked duplicates exist"
+            );
+        }
+
+        Long previousMasterId = ticket.getDuplicateOfTicketId();
+
         ticketHistoryRepository.deleteByTicket(ticket);
+
         ticketRepository.delete(ticket);
+
+        ticketRepository.flush();
+
+        if (previousMasterId != null
+                && !previousMasterId.equals(id)) {
+
+            ticketRepository.findById(previousMasterId)
+                    .ifPresent(master ->
+                            refreshMasterIncident(
+                                    master,
+                                    currentUser
+                            ));
+        }
     }
 
-    @Override
-    @Transactional
-    public TicketDto resolveDuplicateReview(Long id, Boolean confirmed) {
-        Ticket ticket = ticketRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
+    // =====================================================
+    // SLA AND PRIORITY UTILITIES
+    // =====================================================
 
-        User currentUser = getAuthenticatedUser();
+    private String formatEnumString(String value) {
 
-        if (Boolean.TRUE.equals(confirmed)) {
-            // Path A: Confirmed as a duplicate of possibleDuplicateOfTicketId
-            Long rawMasterId = ticket.getPossibleDuplicateOfTicketId();
-            if (rawMasterId == null) {
-                rawMasterId = ticket.getDuplicateOfTicketId();
-            }
-
-            Long targetMasterId = resolveRootMasterId(rawMasterId);
-            if (targetMasterId == null) {
-                targetMasterId = rawMasterId;
-            }
-
-            ticket.setIsDuplicate(true);
-            ticket.setDuplicateOfTicketId(targetMasterId);
-            ticket.setPossibleDuplicateOfTicketId(null);
-            ticket.setNeedsHumanReview(false);
-            ticket.setIsMasterIncident(false);
-
-            ticket = ticketRepository.save(ticket);
-            logHistory(ticket, "Duplicate Review Resolved: Confirmed as duplicate of Ticket #" + targetMasterId,
-                    currentUser);
-
-            if (targetMasterId != null) {
-                final Long finalMasterId = targetMasterId;
-                ticketRepository.findById(finalMasterId).ifPresent(targetMaster -> {
-                    targetMaster.setIsMasterIncident(true);
-                    long dupCount = ticketRepository.countByDuplicateOfTicketId(finalMasterId);
-                    targetMaster.setAffectedUsersCount((int) dupCount + 1);
-
-                    boolean isEligible = !Boolean.TRUE.equals(targetMaster.getNeedsHumanReview())
-                            && targetMaster.getPossibleDuplicateOfTicketId() == null
-                            && !Boolean.TRUE.equals(targetMaster.getIsDuplicate());
-
-                    if (dupCount >= 3 && isEligible) {
-                        Priority oldPriority = targetMaster.getPriority();
-                        Priority newPriority = bumpPriority(oldPriority);
-                        targetMaster.setPriority(newPriority);
-
-                        LocalDateTime baseTime = targetMaster.getCreatedAt() != null ? targetMaster.getCreatedAt()
-                                : LocalDateTime.now();
-                        targetMaster.setSlaDueAt(calculateSlaDueAt(baseTime, newPriority));
-
-                        logHistory(targetMaster, "Escalated to Master Incident (" + dupCount
-                                + " duplicates reported). Priority bumped from " + oldPriority + " to " + newPriority,
-                                currentUser);
-                    }
-                    ticketRepository.save(targetMaster);
-                });
-            }
-        } else {
-            // Path B: Rejected (not a duplicate, independent ticket)
-            ticket.setIsDuplicate(false);
-            ticket.setPossibleDuplicateOfTicketId(null);
-            ticket.setNeedsHumanReview(false);
-
-            ticket = ticketRepository.save(ticket);
-            logHistory(ticket, "Duplicate Review Resolved: Rejected duplicate flag. Confirmed as independent incident.",
-                    currentUser);
-
-            // Re-evaluate master escalation eligibility on ticket itself now that it is
-            // clean
-            long dupCount = ticketRepository.countByDuplicateOfTicketId(ticket.getId());
-            boolean isEligible = !Boolean.TRUE.equals(ticket.getNeedsHumanReview())
-                    && ticket.getPossibleDuplicateOfTicketId() == null
-                    && !Boolean.TRUE.equals(ticket.getIsDuplicate());
-
-            if (dupCount >= 3 && !Boolean.TRUE.equals(ticket.getIsMasterIncident()) && isEligible) {
-                ticket.setIsMasterIncident(true);
-                Priority oldPriority = ticket.getPriority();
-                Priority newPriority = bumpPriority(oldPriority);
-                ticket.setPriority(newPriority);
-
-                LocalDateTime baseTime = ticket.getCreatedAt() != null ? ticket.getCreatedAt() : LocalDateTime.now();
-                ticket.setSlaDueAt(calculateSlaDueAt(baseTime, newPriority));
-
-                logHistory(
-                        ticket, "Escalated to Master Incident (" + dupCount
-                                + " duplicates reported). Priority bumped from " + oldPriority + " to " + newPriority,
-                        currentUser);
-                ticket = ticketRepository.save(ticket);
-            }
+        if (value == null || value.isEmpty()) {
+            return value;
         }
 
-        return dtoMapper.toTicketDto(ticket);
+        return value.substring(0, 1).toUpperCase()
+                + value.substring(1).toLowerCase();
     }
 
-    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    private Priority bumpPriority(Priority priority) {
+
+        if (priority == null) {
+            return Priority.MEDIUM;
+        }
+
+        return switch (priority) {
+
+            case LOW -> Priority.MEDIUM;
+
+            case MEDIUM -> Priority.HIGH;
+
+            case HIGH, CRITICAL -> Priority.CRITICAL;
+        };
+    }
+
+    private LocalDateTime calculateSlaDueAt(
+            LocalDateTime baseTime,
+            Priority priority) {
+
+        if (baseTime == null) {
+
+            baseTime = LocalDateTime.now();
+        }
+
+        if (priority == null) {
+
+            priority = Priority.MEDIUM;
+        }
+
+        return switch (priority) {
+
+            case CRITICAL -> baseTime.plusHours(2);
+
+            case HIGH -> baseTime.plusHours(8);
+
+            case MEDIUM -> baseTime.plusHours(24);
+
+            case LOW -> baseTime.plusHours(72);
+        };
+    }
+
+    // =====================================================
+    // STARTUP DATA AUDIT
+    // =====================================================
+
+    @org.springframework.context.event.EventListener(
+            org.springframework.boot.context.event.ApplicationReadyEvent.class)
     public void auditContradictoryMasterTickets() {
-        java.util.List<Ticket> allTickets = ticketRepository.findAll();
-        for (Ticket t : allTickets) {
-            if (Boolean.TRUE.equals(t.getIsMasterIncident()) && (Boolean.TRUE.equals(t.getNeedsHumanReview())
-                    || t.getPossibleDuplicateOfTicketId() != null || Boolean.TRUE.equals(t.getIsDuplicate()))) {
+
+        List<Ticket> allTickets = ticketRepository.findAll();
+
+        for (Ticket ticket : allTickets) {
+
+            if (Boolean.TRUE.equals(ticket.getIsMasterIncident())
+                    && (Boolean.TRUE.equals(ticket.getNeedsHumanReview())
+                    || ticket.getPossibleDuplicateOfTicketId() != null
+                    || Boolean.TRUE.equals(ticket.getIsDuplicate()))) {
+
                 log.warn(
-                        "[DATA AUDIT WARNING] Contradictory ticket state detected for Ticket #{}: isMasterIncident=true but needsHumanReview={}/possibleDup={}/isDup={}. Revoking Master status pending human review resolution.",
-                        t.getId(), t.getNeedsHumanReview(), t.getPossibleDuplicateOfTicketId(), t.getIsDuplicate());
-                t.setIsMasterIncident(false);
-                ticketRepository.save(t);
+                        "Contradictory master incident state detected "
+                                + "for ticket #{}",
+                        ticket.getId()
+                );
+
+                ticket.setIsMasterIncident(false);
+
+                ticketRepository.save(ticket);
             }
         }
     }
 
-    private void logHistory(Ticket ticket, String action, User user) {
+    // =====================================================
+    // TICKET HISTORY
+    // =====================================================
+
+    private void logHistory(
+            Ticket ticket,
+            String action,
+            User user) {
+
         TicketHistory history = TicketHistory.builder()
                 .ticket(ticket)
                 .action(action)
                 .performedBy(user)
                 .build();
+
         ticketHistoryRepository.save(history);
     }
 }

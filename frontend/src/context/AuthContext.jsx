@@ -1,109 +1,155 @@
-import { createContext, useState, useEffect, useContext } from 'react';
+import {
+  createContext,
+  useState,
+  useEffect,
+  useContext,
+  useCallback,
+} from 'react';
+
 import { useNavigate } from 'react-router-dom';
+
+import {
+  authService,
+  normalizeUser,
+} from '../services/authService';
 
 const AuthContext = createContext(null);
 
-// Default list of departments
-export const DEPARTMENTS = ['IT', 'HR', 'Finance', 'Engineering', 'Sales', 'Operations'];
+export const DEPARTMENTS = [
+  'IT',
+  'HR',
+  'Finance',
+  'Engineering',
+  'Sales',
+  'Operations',
+];
 
-const normalizeRole = (role) => {
-  if (!role) return role;
-  const upper = typeof role === 'string' ? role.toUpperCase() : role.name?.toUpperCase?.();
-  if (upper === 'SUPPORT' || upper === 'SUPPORT_ENGINEER') return 'Support Engineer';
-  if (upper === 'EMPLOYEE') return 'Employee';
-  return role;
+const getTokenExpiry = (token) => {
+  try {
+    const payload = token.split('.')[1]
+      .replace(/-/g, '+')
+      .replace(/_/g, '/');
+
+    return JSON.parse(atob(payload)).exp * 1000;
+  } catch {
+    return 0;
+  }
 };
 
-// Simple JWT decoder helper (since we might use mock JWTs or real JWTs)
-const decodeToken = (token) => {
-  try {
-    const base64Url = token.split('.')[1];
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split('')
-        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
-    );
-    return JSON.parse(jsonPayload);
-  } catch (e) {
-    return null;
-  }
+const clearSession = () => {
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
 };
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+
   const navigate = useNavigate();
 
-  // Load user from localStorage on mount
+  const handleLogout = useCallback(() => {
+    clearSession();
+    setUser(null);
+    navigate('/login', { replace: true });
+  }, [navigate]);
+
   useEffect(() => {
+    let cancelled = false;
+
     const initializeAuth = async () => {
       const token = localStorage.getItem('token');
-      const savedUser = localStorage.getItem('user');
 
-      if (token && savedUser) {
-        try {
-          // In real application, we would call /api/users/me here
-          // For now, let's verify if the token is expired if it's a real JWT
-          const decoded = decodeToken(token);
-          if (decoded && decoded.exp * 1000 < Date.now()) {
-            // Expired!
-            handleLogout();
-          } else {
-            const saved = JSON.parse(savedUser);
-            setUser({ ...saved, role: normalizeRole(saved.role) });
-          }
-        } catch (e) {
-          handleLogout();
+      try {
+        if (!token || !(getTokenExpiry(token) > Date.now())) {
+          clearSession();
+          return;
         }
+
+        // Verify the session against the actual backend.
+        const currentUser = await authService.getMe();
+
+        if (!cancelled) {
+          const normalized = normalizeUser(currentUser);
+
+          localStorage.setItem(
+            'user',
+            JSON.stringify(normalized)
+          );
+
+          setUser(normalized);
+        }
+      } catch {
+        if (!cancelled) {
+          clearSession();
+          setUser(null);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-      setLoading(false);
     };
 
     initializeAuth();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // Setup auto-logout timer on token change
   useEffect(() => {
+    if (!user) return;
+
     const token = localStorage.getItem('token');
-    if (!token) return;
 
-    const decoded = decodeToken(token);
-    if (!decoded || !decoded.exp) return;
-
-    const timeout = decoded.exp * 1000 - Date.now();
-    if (timeout <= 0) {
+    if (!token) {
       handleLogout();
       return;
     }
 
-    const timer = setTimeout(() => {
+    const remaining = getTokenExpiry(token) - Date.now();
+
+    if (!(remaining > 0)) {
       handleLogout();
-      alert('Your session has expired. Please login again.');
-    }, timeout);
+      return;
+    }
+
+    const timer = setTimeout(
+      handleLogout,
+      Math.min(remaining, 2147483647)
+    );
 
     return () => clearTimeout(timer);
-  }, [user]);
+  }, [user, handleLogout]);
 
   const handleLogin = (userData, token) => {
-    const normalizedUser = { ...userData, role: normalizeRole(userData.role) };
-    localStorage.setItem('token', token);
-    localStorage.setItem('user', JSON.stringify(normalizedUser));
-    setUser(normalizedUser);
-  };
+    const normalized = normalizeUser(userData);
 
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    setUser(null);
-    navigate('/login');
+    if (!token || !(getTokenExpiry(token) > Date.now())) {
+      throw new Error('Invalid authentication token.');
+    }
+
+    localStorage.setItem('token', token);
+
+    localStorage.setItem(
+      'user',
+      JSON.stringify(normalized)
+    );
+
+    setUser(normalized);
   };
 
   const handleProfileUpdate = (updatedUser) => {
-    const normalizedUser = { ...updatedUser, role: normalizeRole(updatedUser.role) };
-    localStorage.setItem('user', JSON.stringify(normalizedUser));
-    setUser(normalizedUser);
+    const normalized = normalizeUser({
+      ...user,
+      ...updatedUser,
+      role: user.role,
+    });
+
+    localStorage.setItem(
+      'user',
+      JSON.stringify(normalized)
+    );
+
+    setUser(normalized);
   };
 
   return (
@@ -124,8 +170,12 @@ export const AuthProvider = ({ children }) => {
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
+
   if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
+    throw new Error(
+      'useAuth must be used within an AuthProvider'
+    );
   }
+
   return context;
 };

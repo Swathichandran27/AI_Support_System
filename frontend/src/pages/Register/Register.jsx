@@ -48,7 +48,7 @@ const Register = () => {
         data.name,
         data.email,
         data.password,
-        data.role,
+        'Employee',
         data.department
       );
       login(response.user, response.token);
@@ -108,7 +108,7 @@ const Register = () => {
             <div className="p-6 sm:p-8">
               <div className="text-center mb-6">
                 <h2 className="text-2xl font-bold text-white">Register Account</h2>
-                <p className="text-sm text-white/50 mt-1">Join the AuraIT support team</p>
+                <p className="text-sm text-white/50 mt-1">Create your employee support account</p>
               </div>
 
               {errorMessage && (
@@ -182,7 +182,7 @@ const Register = () => {
                         {...register('role', { required: 'Role is required' })}
                       >
                         <option value="Employee" className="bg-slate-800">Employee</option>
-                        <option value="Support Engineer" className="bg-slate-800">Support Engineer</option>
+                        
                       </select>
                       <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
                         <svg className="w-4 h-4 text-white/30" fill="currentColor" viewBox="0 0 20 20">

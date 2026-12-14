@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import {
   HomeIcon,
+  ComputerDesktopIcon,
   TicketIcon,
   PlusCircleIcon,
   UserGroupIcon,
@@ -47,6 +48,7 @@ const Layout = ({ children }) => {
       { name: 'Dashboard', icon: HomeIcon, href: '/dashboard' },
       { name: 'My Tickets', icon: TicketIcon, href: '/tickets/my' },
       { name: 'Create Ticket', icon: PlusCircleIcon, href: '/tickets/create' },
+      { name: 'My Devices', icon: ComputerDesktopIcon, href: '/devices' },
       { name: 'Notifications', icon: BellIcon, href: '/notifications' },
       { name: 'Profile', icon: UserCircleIcon, href: '/profile' },
     ];

@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @Builder
 public class User {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -34,6 +35,22 @@ public class User {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "department_id")
     private Department department;
+
+    @Builder.Default
+    @Column(
+            name = "active",
+            nullable = false,
+            columnDefinition = "boolean default true"
+    )
+    private boolean active = true;
+
+    @Builder.Default
+    @Column(
+            name = "remediation_approval_enabled",
+            nullable = false,
+            columnDefinition = "boolean default false"
+    )
+    private boolean remediationApprovalEnabled = false;
 
     @CreationTimestamp
     @Column(updatable = false)

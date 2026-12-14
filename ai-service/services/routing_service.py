@@ -1,7 +1,9 @@
 import os
 from typing import Dict, List, Any, Optional
 import mysql.connector
+from dotenv import load_dotenv
 
+load_dotenv()
 
 class RoutingService:
     """
@@ -36,7 +38,7 @@ class RoutingService:
                 host=os.getenv("MYSQL_HOST", "localhost"),
                 database=os.getenv("MYSQL_DATABASE", "ticketing-system"),
                 user=os.getenv("MYSQL_USER", "root"),
-                password=os.getenv("MYSQL_PASSWORD", "srijavelusamy@05")
+                password=os.environ["MYSQL_PASSWORD"] 
             )
             cursor = connection.cursor(dictionary=True)
 
@@ -45,7 +47,7 @@ class RoutingService:
                 SELECT u.id AS engineerId, u.name AS name, d.department_name AS team
                 FROM users u
                 LEFT JOIN departments d ON u.department_id = d.id
-                WHERE (u.role = 'SUPPORT' OR u.role = 'ROLE_SUPPORT') AND d.department_name = %s
+                WHERE (u.role = 'SUPPORT' OR u.role = 'ROLE_SUPPORT') AND u.active = 1 AND d.department_name = %s
                 """,
                 (assigned_team,)
             )
@@ -57,7 +59,7 @@ class RoutingService:
                     SELECT u.id AS engineerId, u.name AS name, d.department_name AS team
                     FROM users u
                     LEFT JOIN departments d ON u.department_id = d.id
-                    WHERE (u.role = 'SUPPORT' OR u.role = 'ROLE_SUPPORT')
+                    WHERE (u.role = 'SUPPORT' OR u.role = 'ROLE_SUPPORT') AND u.active = 1
                     """
                 )
                 records = cursor.fetchall()
@@ -104,7 +106,7 @@ class RoutingService:
             role = str(eng.get("role", "SUPPORT")).upper()
             team = str(eng.get("team", eng.get("department", eng.get("assignedTeam", "")))).strip()
 
-            if role in ["SUPPORT", "ROLE_SUPPORT"] and team.lower() == assigned_team.lower():
+            if role in ["SUPPORT", "ROLE_SUPPORT"] and eng.get("active", True) in (True, 1) and team.lower() == assigned_team.lower():
                 eng_id = eng.get("engineerId") if eng.get("engineerId") is not None else eng.get("id")
                 name = eng.get("name") or eng.get("engineerName") or f"Engineer {eng_id}"
 
@@ -171,7 +173,7 @@ class RoutingService:
 
             engineer = users_db[engineer_id]
             eng_role = str(engineer.get("role", "")).upper()
-            if eng_role not in ["SUPPORT", "ROLE_SUPPORT"]:
+            if eng_role not in ["SUPPORT", "ROLE_SUPPORT"] or engineer.get("active", True) not in (True, 1):
                 return {
                     "ticketId": ticket_id,
                     "routingDecision": "ASSIGNMENT_FAILED",
@@ -284,9 +286,11 @@ class RoutingService:
 
             # 3. Transactional update in MySQL
             cursor.execute(
-                "UPDATE tickets SET assigned_to = %s, status = 'ASSIGNED' WHERE id = %s",
-                (engineer_id, ticket_id)
+                "UPDATE tickets SET assigned_to = %s, status = 'ASSIGNED' WHERE id = %s AND assigned_to IS NULL AND UPPER(status) NOT IN ('RESOLVED', 'CLOSED') AND EXISTS (SELECT 1 FROM users u WHERE u.id = %s AND u.active = 1 AND u.role = 'SUPPORT')",
+                (engineer_id, ticket_id, engineer_id)
             )
+            if cursor.rowcount != 1:
+                raise RuntimeError("Assignment rejected: ticket or engineer is no longer eligible.")
             connection.commit()
             cursor.close()
             connection.close()
@@ -423,7 +427,7 @@ class RoutingService:
                 mock_db=mock_db
             )
 
-        # Default Read-Only Pipeline Output (Steps 1–4)
+        # Default Read-Only Pipeline Output (Steps 1â€“4)
         result: Dict[str, Any] = {}
 
         if ticket_id is not None:
